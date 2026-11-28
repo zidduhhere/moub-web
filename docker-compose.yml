@@ -1,0 +1,18 @@
+services:
+  web:
+    build: .
+    ports:
+      # This machine only: the app can spend API credits.
+      - "127.0.0.1:${PORT:-3000}:3000"
+    # The app starts without keys; AI features and sign-in switch on once they're set.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:${PORT:-3000}}
+    volumes:
+      - moub-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  moub-data:
