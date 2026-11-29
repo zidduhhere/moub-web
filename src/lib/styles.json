@@ -1,0 +1,101 @@
+{
+  "source": "Style directions distilled by Devin AI from the Nano Banana Pro prompt library (YouMind-OpenLab) — prompt techniques that produce strong Gemini image output, rewritten as brand-safe art direction.",
+  "styles": [
+    {
+      "tag": "realistic",
+      "label": "Realistic",
+      "description": "Photographic, true-to-life imagery",
+      "direction": "Photorealistic style: true-to-life photographic imagery, natural cinematic lighting, shallow depth of field, real materials and textures. It should read like a professional event photograph, not an illustration."
+    },
+    {
+      "tag": "3d",
+      "label": "3D",
+      "description": "Polished dimensional render",
+      "direction": "Polished 3D render style: smooth dimensional forms, soft studio lighting, subtle subsurface scattering, tactile materials, gentle depth of field — the quality of a high-end Blender or Octane render."
+    },
+    {
+      "tag": "minimal",
+      "label": "Minimal",
+      "description": "Quiet, spacious, restrained",
+      "direction": "Minimalist style: generous negative space, one strong focal element, a restrained palette, precise grid alignment. Nothing decorative — quiet confidence."
+    },
+    {
+      "tag": "editorial",
+      "label": "Editorial",
+      "description": "Magazine-cover art direction",
+      "direction": "Editorial style: art-directed like a fashion-magazine cover, dramatic typographic hierarchy, confident negative space, striking photography or illustration as the hero."
+    },
+    {
+      "tag": "neon",
+      "label": "Neon",
+      "description": "Electric glow on dark",
+      "direction": "Neon style: deep dark backdrop with luminous neon accents, glowing tube light, strong contrast, electric highlights against shadow — nightlife energy, kept tasteful."
+    },
+    {
+      "tag": "vintage",
+      "label": "Vintage",
+      "description": "Screen-printed era poster",
+      "direction": "Vintage print style: mid-century poster aesthetic, warm faded ink palette, subtle paper grain and halftone texture, period typography, slightly imperfect registration — like a screen-printed flyer from another decade."
+    },
+    {
+      "tag": "brutalist",
+      "label": "Brutalist",
+      "description": "Raw oversized type, strict grid",
+      "direction": "Brutalist poster style: raw typographic composition, oversized grotesque type, strict grid, black-and-white dominant with a single accent colour, stark blocks, unapologetic density."
+    },
+    {
+      "tag": "flat",
+      "label": "Flat",
+      "description": "Clean vector illustration",
+      "direction": "Flat vector illustration style: clean geometric shapes, solid unshaded colour blocks, crisp edges, modern flat-design poster illustration."
+    },
+    {
+      "tag": "watercolor",
+      "label": "Watercolour",
+      "description": "Fluid hand-painted washes",
+      "direction": "Watercolour style: fluid confident brushwork, translucent layered washes, visible paper grain, delicate ink details, luminous and airy."
+    },
+    {
+      "tag": "collage",
+      "label": "Collage",
+      "description": "Cut-out mixed-media layers",
+      "direction": "Collage style: cut-out layered composition, torn paper edges, mixed-media textures, playful juxtaposition of photographic and graphic elements — zine energy."
+    },
+    {
+      "tag": "cinematic",
+      "label": "Cinematic",
+      "description": "Movie-poster drama",
+      "direction": "Cinematic style: film-still quality, dramatic low-key lighting, atmospheric haze, deep shadows with motivated light sources — movie-poster drama."
+    },
+    {
+      "tag": "riso",
+      "label": "Riso",
+      "description": "Grainy spot-colour print",
+      "direction": "Risograph print style: limited two-or-three spot-colour palette, grainy ink texture, slight misregistration and overprint effects — indie art-print feel."
+    },
+    {
+      "tag": "luxury",
+      "label": "Luxury",
+      "description": "Premium restrained elegance",
+      "direction": "Luxury style: refined premium aesthetic, rich deep tones with a metallic accent, elegant typography, spacious composition — high-end brand restraint."
+    },
+    {
+      "tag": "geometric",
+      "label": "Geometric",
+      "description": "Bold Bauhaus shapes",
+      "direction": "Geometric style: bold abstract geometric composition, clean lines and arcs, Bauhaus-influenced shapes, strong structured rhythm, limited palette."
+    },
+    {
+      "tag": "gradient",
+      "label": "Gradient",
+      "description": "Luminous colour fields",
+      "direction": "Gradient style: smooth luminous colour gradients, soft blurred colour fields, dreamy atmospheric glow, contemporary digital aesthetic."
+    },
+    {
+      "tag": "grunge",
+      "label": "Grunge",
+      "description": "Distressed underground flyer",
+      "direction": "Grunge style: distressed textures, gritty photocopied zine aesthetic, rough edges, layered noise — raw underground-flyer energy."
+    }
+  ]
+}
