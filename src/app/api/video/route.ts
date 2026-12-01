@@ -52,6 +52,8 @@ export function POST(request: Request) {
       script = parseScript(jsonObject(await chat(scriptPrompt, user, { maxTokens: 4096 })));
     }
     if (!script) throw new Problem("Rhea couldn’t shape that script. Try again.");
+    // Without Gemini the browser makes the video itself and only needs the script.
+    if (body.scriptOnly === true) return { script };
 
     // Phase two: the shoot, on the video model.
     const aspectRatio = clip(body.presetId, 40) === "video-vertical" ? "9:16" : "16:9";
