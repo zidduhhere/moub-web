@@ -1,63 +1,89 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { outputs, presetFor, type Output } from "@/lib/creative";
 import { KeyPrompt, useKeys } from "./keys";
 import { Loader } from "./loader";
 import { Picture, usePicture } from "./picture";
+import { CardGrid, type CardGridHandle } from "./project-card";
 import { BackButton } from "./scaffold";
 import { ErrorLine, Note, QuietButton } from "./ui";
 import { imageKey, type Project, type Workspace } from "./workspace-store";
 
-const status = { generating: "Generating", ready: "Ready to review", partial: "Partly done", failed: "Failed" };
-const dot = { generating: "bg-blue", ready: "bg-muted-green", partial: "bg-warm-yellow", failed: "bg-error" };
+const filters = [
+  { id: "all", label: "All", includes: ["generating", "ready", "partial", "failed"] },
+  { id: "ready", label: "Ready", includes: ["ready"] },
+  { id: "working", label: "In progress", includes: ["generating"] },
+  { id: "attention", label: "Needs attention", includes: ["partial", "failed"] },
+] as const;
 
-export function ProjectCard({ project: p, userId, onOpen }: { project: Project; userId: string; onOpen: (id: string) => void }) {
-  return (
-    <button type="button" onClick={() => onOpen(p.id)} className="flex min-w-0 flex-col gap-2 rounded-[20px] bg-elevated p-2 text-left hover:bg-elevated-hover">
-      <Picture storageKey={p.selected ? imageKey(userId, p.id, p.selected) : null} alt="" className="h-[110px] w-full rounded-[14px] object-contain" />
-      <span className="flex flex-col gap-0.5 px-1">
-        <span className="line-clamp-2 text-[13px] font-medium">{p.name}</span>
-        <span className="text-xs text-ink-muted">{outputs[p.output]} · {ago(p.createdAt)}</span>
-        <StatusPill status={p.status} />
-      </span>
-    </button>
-  );
-}
-
-export function StatusPill({ status: s }: { status: Project["status"] }) {
-  return <span className="flex items-center gap-1.5 text-xs text-ink-muted"><span className={`size-1.5 rounded-full ${dot[s]}`} />{status[s]}</span>;
-}
-
-function ago(time: number) {
-  const format = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-  const minutes = Math.round((time - Date.now()) / 60_000);
-  if (minutes > -60) return format.format(minutes, "minute");
-  if (minutes > -1440) return format.format(Math.round(minutes / 60), "hour");
-  return format.format(Math.round(minutes / 1440), "day");
-}
+const sorts = {
+  newest: { label: "Newest first", by: (a: Project, b: Project) => b.createdAt - a.createdAt },
+  oldest: { label: "Oldest first", by: (a: Project, b: Project) => a.createdAt - b.createdAt },
+  name: { label: "Name", by: (a: Project, b: Project) => a.name.localeCompare(b.name) },
+};
 
 export function ProjectGrid({ workspace, output, onOpen, onCreate }: {
   workspace: Workspace; output?: Output; onOpen: (id: string) => void; onCreate: () => void;
 }) {
   const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
+  const [sort, setSort] = useState<keyof typeof sorts>("newest");
+  const grid = useRef<CardGridHandle>(null);
   const all = workspace.data!.projects.filter((p) => !output || p.output === output);
-  const shown = all.filter((p) => `${p.name} ${p.brief}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const matching = (f: (typeof filters)[number]) => all.filter((p) => (f.includes as readonly string[]).includes(p.status));
+  // A filter that has emptied out (a run finished, say) falls back to everything.
+  const chosen = filters.find((f) => f.id === filter && matching(f).length) ?? filters[0];
+  const shown = matching(chosen)
+    .filter((p) => `${p.name} ${p.brief}`.toLowerCase().includes(search.trim().toLowerCase()))
+    .sort(sorts[sort].by);
+
+  /** Notes where the cards are, then applies the change so they glide from there. */
+  function rearrange(apply: () => void) {
+    grid.current?.hold();
+    apply();
+  }
+
   return (
-    <div className="mx-auto flex w-full max-w-[900px] flex-col gap-4 px-4 py-6">
-      <h1 className="text-[22px] font-medium">{output ? outputs[output] : "All projects"}</h1>
+    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 px-4 py-6 md:px-8">
+      <header className="flex items-baseline justify-between gap-3">
+        <h1 className="text-[26px] leading-tight font-medium">{output ? outputs[output] : "All projects"}</h1>
+        {all.length > 0 && (
+          <p aria-live="polite" className="text-[13px] text-ink-muted">
+            {shown.length === all.length ? `${all.length} project${all.length === 1 ? "" : "s"}` : `${shown.length} of ${all.length}`}
+          </p>
+        )}
+      </header>
       {all.length > 0 && (
-        <input type="search" aria-label="Search projects" placeholder="Search projects" value={search} onChange={(e) => setSearch(e.target.value)}
-          className="field min-h-12 w-full rounded-full px-5" />
+        <>
+          <input type="search" aria-label="Search projects" placeholder="Search by title or brief" value={search}
+            onChange={(e) => rearrange(() => setSearch(e.target.value))} className="field min-h-12 w-full rounded-full px-5" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+              {filters.map((f) => {
+                const total = matching(f).length;
+                if (!total) return null;
+                const on = chosen.id === f.id;
+                return (
+                  <button key={f.id} type="button" aria-pressed={on} onClick={() => rearrange(() => setFilter(f.id))}
+                    className={`min-h-10 rounded-full px-4 text-[13px] font-medium ${on ? "bg-ink text-background" : "border border-hairline text-ink-muted hover:bg-ink/7"}`}>
+                    {f.label} <span className="opacity-60">{total}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <select aria-label="Sort" value={sort} onChange={(e) => rearrange(() => setSort(e.target.value as keyof typeof sorts))}
+              className="field min-h-10 rounded-full px-3 text-[13px]!">
+              {Object.entries(sorts).map(([id, s]) => <option key={id} value={id}>{s.label}</option>)}
+            </select>
+          </div>
+        </>
       )}
-      {shown.length ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {shown.map((p) => <ProjectCard key={p.id} project={p} userId={workspace.userId} onOpen={onOpen} />)}
-        </div>
-      ) : (
+      <CardGrid ref={grid} projects={shown} all={workspace.data!.projects} userId={workspace.userId} onOpen={onOpen} />
+      {!shown.length && (
         <div className="flex flex-col items-center gap-2 py-20 text-center">
           <p className="text-[15px] font-medium">{all.length ? "No projects match" : "No projects yet"}</p>
-          <Note>{all.length ? "Clear the search to see them all." : "Describe what you want to create and it will show up here."}</Note>
+          <Note>{all.length ? "Change the search or filter to see more." : "Describe what you want to create and it will show up here."}</Note>
           {!all.length && <button type="button" onClick={onCreate} className="mt-2 min-h-11 rounded-full border border-hairline-strong px-5 text-sm font-medium">New creation</button>}
         </div>
       )}

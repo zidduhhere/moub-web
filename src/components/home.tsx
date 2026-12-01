@@ -10,7 +10,7 @@ import { Icon } from "./icons";
 import { KeyPrompt, useKeys } from "./keys";
 import { Loader } from "./loader";
 import { readFile, resize } from "./pictures";
-import { ProjectCard, StatusPill } from "./projects";
+import { CardGrid, StatusPill } from "./project-card";
 import { useRecorder } from "./recorder";
 import { TeamBadge } from "./team-badge";
 import { team } from "@/lib/team";
@@ -157,9 +157,7 @@ export function Home({ name, brand, workspace, onOpen, onSeeAll }: {
                 <h2 className="text-[15px] font-medium">Recent work</h2>
                 <QuietButton onClick={onSeeAll}>See all</QuietButton>
               </div>
-              <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-3">
-                {data!.projects.slice(0, 3).map((p) => <ProjectCard key={p.id} project={p} userId={workspace.userId} onOpen={onOpen} />)}
-              </div>
+              <CardGrid projects={data!.projects.slice(0, 3)} all={data!.projects} userId={workspace.userId} onOpen={onOpen} />
             </section>
           ) : (
             <FirstCreation brand={brand} onStart={() => use(`Create a social post introducing ${brand.name} to new customers.`)} />
