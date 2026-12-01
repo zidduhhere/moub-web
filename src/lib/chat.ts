@@ -77,7 +77,7 @@ export function applyReply(chat: Chat, reply: Extract<ModelMessage, { role: "ass
     } else {
       retry = true;
       result = call.function.name === "create"
-        ? "error: name, brief and output (poster or social) are required."
+        ? "error: name, brief and output (poster, social, campaign or video) are required."
         : "error: use ask with a question, or create.";
     }
     history.push({ role: "tool", tool_call_id: call.id, content: result });

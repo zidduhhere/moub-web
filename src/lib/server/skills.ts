@@ -72,7 +72,7 @@ export const chatTools = [
       name: { type: "string", description: "Short project title." },
       brief: { type: "string", description: "The complete creative brief, in the person's own words where possible." },
       output: { type: "string", enum: ["poster", "social", "campaign", "video"], description: "poster = print or artboard, social = feed or story creative, campaign = Milo's multi-post plan, video = Rhea's short video." },
-      preset_id: { type: "string", description: "Canvas id. poster: poster-a4, poster-18x24, poster-9x16, poster-4x5, poster-square, poster-landscape, poster-banner. social: social-portrait, social-square, social-3x4, social-story, social-wide, social-16x9. video: video-vertical, video-landscape, video-square. campaign: omit." },
+      preset_id: { type: "string", description: "Canvas id. poster: poster-a4, poster-18x24, poster-9x16, poster-4x5, poster-square, poster-landscape, poster-banner. social: social-portrait, social-square, social-3x4, social-story, social-wide, social-16x9. video: video-vertical, video-landscape. campaign: omit." },
       quantity: { type: "integer", description: "Variations to make, 1-4." },
     } },
   } },

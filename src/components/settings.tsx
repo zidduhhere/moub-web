@@ -11,8 +11,7 @@ import { ErrorLine } from "./ui";
 const services: Record<KeyName, { provider: string; use: string; link: string; /** Shown when a key alone isn't enough today. */ warning?: string }> = {
   openrouter: { provider: "OpenRouter", use: "Required. Chat, images and brand design.", link: "https://openrouter.ai/keys" },
   sarvam: { provider: "Sarvam", use: "For speaking in Malayalam or English.", link: "https://dashboard.sarvam.ai" },
-  gemini: { provider: "Google Gemini", use: "For Rhea’s videos.", link: "https://aistudio.google.com/apikey",
-    warning: "Videos can’t be made right now: Google has retired the video model moub uses." },
+  gemini: { provider: "Google Gemini", use: "For Rhea’s videos with Gemini Omni.", link: "https://aistudio.google.com/apikey" },
 };
 
 const empty = { openrouter: "", sarvam: "", gemini: "" };
