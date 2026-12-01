@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import type { KeyStatus } from "@/lib/server/keys";
+import type { KeyStatus } from "@/lib/keys";
+import { clearKeys } from "./key-store";
 import { KeysProvider } from "./keys";
 import { Loader } from "./loader";
 import { Onboarding } from "./onboarding";
@@ -40,6 +41,8 @@ function Session({ account, keys }: Props) {
   }
 
   function leave() {
+    clearKeys();
+    window.history.replaceState(null, "", "/");
     try {
       sessionStorage.clear();
       localStorage.removeItem(prototypeEmail);

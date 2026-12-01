@@ -1,10 +1,12 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { textOn } from "@/lib/brand";
 import { outputs, type Output } from "@/lib/creative";
 import { kindLabels } from "@/lib/memory";
 import { roles } from "@/lib/onboarding";
+import { parseRoute, projectPath, sectionPath, type Section } from "@/lib/routes";
 import { team, type Member } from "@/lib/team";
 import { BrandKit } from "./brand-kit";
 import { Home } from "./home";
@@ -12,6 +14,7 @@ import { Icon } from "./icons";
 import { useKeys } from "./keys";
 import { Loader } from "./loader";
 import { ProjectGrid, ProjectView } from "./projects";
+import { Settings } from "./settings";
 import type { StepProps } from "./steps";
 import { Doodle, TeamBadge } from "./team-badge";
 import type { Workspace } from "./workspace-store";
@@ -51,7 +54,6 @@ function MemoryCard({ workspace }: { workspace: Workspace }) {
 
 
 type Agent = Extract<Member["id"], "milo" | "nora" | "axel">;
-type Section = "home" | "kit" | "projects" | "account" | Output | Agent;
 
 const tabs = [
   { section: "home", label: "Home", icon: "plus" },
@@ -63,22 +65,22 @@ const tabs = [
 export function WorkspaceShell({ state, dispatch, workspace, email, onSignOut }: StepProps & {
   workspace: Workspace; email: string; onSignOut: () => void;
 }) {
-  const [section, setSection] = useState<Section>("home");
-  const [open, setOpen] = useState<string | null>(null);
+  // The address says which screen is open, so reload, back and shared bookmarks work.
+  const { section, project: open } = parseRoute(usePathname());
   const [menu, setMenu] = useState(false);
-  const { ai, speech, video: videoKey, ask } = useKeys();
+  const { ai, speech, video: videoKey } = useKeys();
   const { brand } = state;
 
-  const go = (to: Section) => {
-    setSection(to);
-    setOpen(null);
+  /** Changes screen without reloading, so work in progress carries on. */
+  const visit = (path: string) => {
+    if (path !== window.location.pathname) window.history.pushState({ moub: true }, "", path);
     setMenu(false);
     window.scrollTo(0, 0);
   };
-  const show = (id: string) => {
-    setOpen(id);
-    window.scrollTo(0, 0);
-  };
+  const go = (to: Section) => visit(sectionPath(to));
+  const show = (id: string) => visit(projectPath(id));
+  /** Back to where the project was opened from, or to the list after a direct visit. */
+  const leaveProject = () => (window.history.state?.moub ? window.history.back() : go("projects"));
 
   if (!workspace.data) return <div className="grid min-h-dvh place-items-center"><Loader size={72} /></div>;
   const projects = workspace.data.projects;
@@ -96,7 +98,7 @@ export function WorkspaceShell({ state, dispatch, workspace, email, onSignOut }:
   const at = (s: Section) => !project && section === s;
 
   function content() {
-    if (project) return <ProjectView key={project.id} project={project} workspace={workspace} onBack={() => setOpen(null)} />;
+    if (project) return <ProjectView key={project.id} project={project} workspace={workspace} onBack={leaveProject} />;
     switch (section) {
       case "home":
         return <Home name={state.name} brand={brand} workspace={workspace} onOpen={show} onSeeAll={() => go("projects")} />;
@@ -109,6 +111,8 @@ export function WorkspaceShell({ state, dispatch, workspace, email, onSignOut }:
       // Milo works on the web: their page is the list of campaigns.
       case "milo":
         return <ProjectGrid key={section} workspace={workspace} output="campaign" onOpen={show} onCreate={() => go("home")} />;
+      case "settings":
+        return <Settings />;
       case "kit":
         return (
           <div className="pt-4 md:pt-8">
@@ -127,7 +131,7 @@ export function WorkspaceShell({ state, dispatch, workspace, email, onSignOut }:
             <div className="flex flex-col items-start gap-2 rounded-[28px] bg-panel p-5">
               <h2 className="text-[15px] font-medium">API keys</h2>
               <p className="text-sm text-ink-muted">OpenRouter: {ai ? "connected" : "not added"}. Sarvam: {speech ? "connected" : "not connected"}. Gemini: {videoKey ? "connected" : "not added"}.</p>
-              <button type="button" onClick={ask} className="min-h-11 rounded-full border border-hairline-strong px-5 text-sm font-medium">Manage keys</button>
+              <button type="button" onClick={() => go("settings")} className="min-h-11 rounded-full border border-hairline-strong px-5 text-sm font-medium">Open settings</button>
             </div>
             <MemoryCard workspace={workspace} />
             <p className="text-xs text-ink-muted">Your brand, chat, projects and learning memory are saved in this browser.</p>
@@ -148,13 +152,14 @@ export function WorkspaceShell({ state, dispatch, workspace, email, onSignOut }:
   }
 
   return (
-    <div className="flex min-h-dvh md:pl-[268px] print:pl-0">
+    <div className="flex min-h-dvh md:pl-[268px] md:[--page-left:268px] print:pl-0">
       {/* Wide screens: the app's floating sidebar, centered on the left. */}
       <div className="fixed inset-y-0 left-0 hidden w-[268px] flex-col justify-center py-6 pr-1 pl-6 md:flex print:hidden">
         <nav aria-label="Sections" className="sidebar flex max-h-full flex-col gap-1 p-3">
           <div className="flex min-h-0 flex-col gap-1 overflow-y-auto">
             {row("New creation", <Icon name="newCreation" size={16} />, at("home"), () => go("home"))}
             {row("Brand kit", <Icon name="kit" size={16} />, at("kit"), () => go("kit"))}
+            {row("Settings", <Icon name="sliders" size={16} />, at("settings"), () => go("settings"))}
             {heading("Projects")}
             {row("All projects", <Icon name="grid" size={16} />, at("projects"), () => go("projects"))}
             {(Object.keys(outputs) as Output[]).map((o) =>
@@ -171,7 +176,6 @@ export function WorkspaceShell({ state, dispatch, workspace, email, onSignOut }:
             {menu && (
               <div className="flex flex-col gap-1 rounded-[22px] bg-black/30 p-1.5">
                 {row("Account", <Icon name="account" size={16} />, at("account"), () => go("account"))}
-                {row("API keys", <Icon name="sliders" size={16} />, false, () => { setMenu(false); ask(); })}
                 <button type="button" onClick={onSignOut} className="min-h-10 rounded-full px-3.5 text-left text-[13px] text-error hover:bg-ink/7">Sign out</button>
               </div>
             )}

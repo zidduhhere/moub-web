@@ -235,7 +235,7 @@ function VideoView({ project: p, workspace, onBack }: { project: Project; worksp
         <dt className="text-xs text-ink-muted">Brief</dt>
         <dd className="break-words whitespace-pre-wrap">{p.brief}</dd>
       </dl>
-      {!canVideo && !busy && <div className="self-center"><button type="button" onClick={ask} className="min-h-11 rounded-full border border-hairline-strong px-5 text-sm font-medium">Manage API keys</button></div>}
+      {!canVideo && !busy && <div className="self-center"><button type="button" onClick={ask} className="min-h-11 rounded-full border border-hairline-strong px-5 text-sm font-medium">Open settings</button></div>}
       <QuietButton onClick={() => { if (window.confirm(`Delete “${p.name}” and its video?`)) { onBack(); void workspace.deleteProject(p.id); } }}
         className="self-center text-error!">Delete project</QuietButton>
     </div>

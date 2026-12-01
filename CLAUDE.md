@@ -16,7 +16,7 @@ Same design, aesthetics and functionality as the app, in Next.js. Mobile first.
 
 ## Stages (agreed order; each must leave a working build)
 
-1. Docker setup, moub look, onboarding with the Wispr team pages
+1. Docker setup, moub look, onboarding (the team pages were later removed, user's call)
 2. Describe the brand (typed or Malayalam voice) → logo, colors, fonts, tagline → brand kit + PDF
 3. Home chat and poster creation
 4. Video, campaign, SEO and ad agents
@@ -25,7 +25,7 @@ Commitment for the deadline is stages 1–3; stage 4 is extra.
 Done so far: stage 1, stage 2 (typed or spoken brand description, voice, fonts, colors, logo, tagline, brand board, PDF),
 stage 3 (workspace tabs, Wispr chat, plan approval, poster and social images, revisions, projects).
 Home follows the Mac app from 768 px (floating sidebar) and the iPhone app below it (tab bar).
-AI keys can be entered in the app (`src/lib/server/keys.ts`) or set in `.env`.
+AI keys are entered on the Settings page (kept in the browser's local storage) or set in `.env`.
 
 ## Sign-in (confirmed)
 
@@ -37,7 +37,9 @@ AI keys can be entered in the app (`src/lib/server/keys.ts`) or set in `.env`.
 
 ## Rules
 
-- AI calls go through server routes. Keys never reach the browser or the image.
+- AI calls go through server routes. Keys typed in Settings live in the browser's local storage and are sent
+  with only the requests that need them (user's call); the server never stores or logs them. `.env` keys never
+  reach the browser, and no key goes into the image.
 - The Docker build must be self-contained: copy anything needed from the source app into this repo.
 - Colors come from the tokens in `src/app/globals.css`; dark only. "moub" is always lowercase.
 - Gate motion on `prefers-reduced-motion`.

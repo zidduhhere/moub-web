@@ -1,5 +1,5 @@
 import { guarded, Problem, readJson } from "@/lib/server/ai";
-import { keyNames, keyStatus, saveKeys, type KeyName } from "@/lib/server/keys";
+import { keyNames, looksLikeKey, type KeyName } from "@/lib/keys";
 
 /** A free request that tells whether the service accepts the key. */
 async function accepted(name: KeyName, key: string): Promise<boolean> {
@@ -12,24 +12,25 @@ async function accepted(name: KeyName, key: string): Promise<boolean> {
         fetch("https://api.sarvam.ai/speech-to-text", { method: "POST", headers: { "api-subscription-key": key }, body: new FormData(), signal: AbortSignal.timeout(15_000) })
   ).catch(() => null);
   if (!response) throw new Problem("I couldn’t check that key. Check your connection and try again.");
-  return response.status !== 401 && response.status !== 403;
+  if (response.status >= 500) throw new Problem("That service is having trouble. Try again in a moment.");
+  // Sarvam's check is an incomplete request, so anything but a refusal passes.
+  if (name === "sarvam") return response.status !== 401 && response.status !== 403;
+  // Google answers a wrong key with 400. A busy (429) reply still means the key was recognised.
+  return response.ok || response.status === 429;
 }
 
-/** Saves keys typed into the app. Replies with their status, never their value. */
+/** Checks keys before the browser saves them. Nothing is stored here. */
 export function POST(request: Request) {
   return guarded(request, "application/json", async () => {
     const body = await readJson(request);
-    const changes: Partial<Record<KeyName, string>> = {};
     for (const name of keyNames) {
       const value = body[name];
       if (typeof value !== "string") continue;
       const key = value.trim();
-      if (key && (key.length > 300 || !/^[\x21-\x7e]+$/.test(key))) throw new Problem("That doesn’t look like an API key.", 400);
-      if (key && !(await accepted(name, key)))
+      if (!looksLikeKey(key)) throw new Problem("That doesn’t look like an API key.", 400);
+      if (!(await accepted(name, key)))
         throw new Problem(`${name === "openrouter" ? "OpenRouter" : name === "gemini" ? "Google" : "Sarvam"} didn’t accept that key. Check it and try again.`, 400);
-      changes[name] = key;
     }
-    await saveKeys(changes);
-    return { status: await keyStatus() };
+    return { accepted: true };
   });
 }

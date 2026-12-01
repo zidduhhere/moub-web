@@ -9,8 +9,7 @@ const skip: Action = { type: "skip" };
 const patch = (p: Partial<State["brand"]>): Action => ({ type: "brand", patch: p });
 
 const named = run(initialState, { type: "name", value: "  Maya " }, go);
-const atTeam = run(named, { type: "role", value: "founder" }, go);
-const atWelcome = run(atTeam, go);
+const atWelcome = run(named, { type: "role", value: "founder" }, go);
 const atAnalyzing = run(atWelcome, go, patch({ name: " Chai Co " }), go, patch({ type: "product" }), go,
   patch({ offering: "Spiced tea" }), go);
 
@@ -20,10 +19,9 @@ test("a blank name does not advance and says why", () => {
   assert.equal(next.error, "Tell us what to call you to continue.");
 });
 
-test("name and role lead to the team, then welcome", () => {
+test("name and role lead straight to welcome", () => {
   assert.equal(named.name, "Maya");
   assert.equal(run(named, go).error, "Choose one to continue.");
-  assert.equal(atTeam.step, "team");
   assert.equal(atWelcome.step, "welcome");
 });
 
@@ -122,4 +120,12 @@ test("stage 1 saves keep working, damaged ones start over", () => {
   for (const raw of [null, "", "{", "null", '{"step":"nope"}', '{"step":"team","name":4}']) {
     assert.deepEqual(parseState(raw), initialState);
   }
+});
+
+test("progress saved on the removed team pages carries on from welcome", () => {
+  const saved = parseState(JSON.stringify({ ...atWelcome, step: "team", history: ["callName", "role"] }));
+  assert.equal(saved.step, "welcome");
+  assert.equal(saved.name, "Maya");
+  const later = parseState(JSON.stringify({ ...atWelcome, step: "name", history: ["callName", "role", "team", "welcome"] }));
+  assert.deepEqual(later.history, ["callName", "role", "welcome"]);
 });

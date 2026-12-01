@@ -58,7 +58,7 @@ The lead agent is **Wispr**. The wider team is:
 
 ### 2. Guided onboarding
 
-The onboarding flow introduces Wispr and the rest of the team, then gathers the minimum useful brand facts:
+The onboarding flow introduces Wispr, offers talking as the main way in (typing is the alternative), then gathers the minimum useful brand facts:
 
 - Brand or business name
 - Type of brand: product, service, personal, place, community, or undecided
@@ -77,7 +77,7 @@ Brand descriptions can be entered by typing or by recording short speech in Mala
 The speech path is:
 
 1. Browser records one short utterance as 16 kHz mono WAV.
-2. `/api/transcribe` sends it to Sarvam speech-to-text.
+2. `/api/transcribe` sends it to Sarvam, which detects the language and returns English text.
 3. `/api/intake` asks the language model to extract only stated facts.
 4. Extraction returns structured fields plus short evidence quotes.
 5. Unsupported or missing facts remain empty; the model is instructed not to invent claims.
@@ -178,7 +178,7 @@ After onboarding, the app becomes a responsive workspace:
 - Mobile below 768 px, following the iPhone app structure with a bottom tab bar
 - Desktop from 768 px, following the Mac app structure with a floating sidebar
 - Tabs for creating work and reviewing saved projects
-- Account area for API keys, memory controls, notices, and sign-out
+- Settings page for API keys; Account area for memory controls, notices, and sign-out
 
 ### 12. Wispr chat and plan approval
 
@@ -332,20 +332,19 @@ The following prototype data is saved in the browser:
 
 Clearing browser site data removes it. Signing out in prototype mode also clears the browser-local workspace.
 
-### Server-local API keys
+### API keys
 
-AI provider keys can be entered inside the app or supplied through `.env`.
+AI provider keys can be entered on the **Settings** page or supplied through `.env`.
 
-Keys entered in the app:
+Keys entered in Settings:
 
-- Are written only on the server
-- Are stored in the Docker-backed `data` volume in the container deployment
+- Are checked with the provider, then saved in the browser's local storage
+- Are sent to moub's server routes only with the requests that need them
+- Are never stored or logged by the server
 - Take precedence over `.env` values
-- Are validated with a minimal provider request before saving
-- Are never returned to the browser after saving
-- Are used only by server routes
+- Are removed on sign-out
 
-The UI can show whether a key came from the app or environment and the last few characters for identification, but not the full key.
+Local storage can be read by any script running on the page, so use keys with spending limits. Keys from `.env` never reach the browser; Settings shows only their last four characters.
 
 ### Server request protections
 
@@ -385,7 +384,7 @@ flowchart TD
     API --> Guard[Request guard and input validation]
     Guard --> OpenRouter[OpenRouter chat and image models]
     Guard --> Sarvam[Sarvam speech-to-text]
-    API --> KeyStore[(Server-local key store)]
+    Browser -->|Own keys, per request| API
     Auth0[Auth0 passwordless email] -. configured .-> API
 ```
 
@@ -409,7 +408,7 @@ The browser can ask the server to run AI work, but it never receives provider ke
 | Route | Purpose | Provider |
 | --- | --- | --- |
 | `POST /api/intake` | Extract brand facts from typed or transcribed text | OpenRouter |
-| `POST /api/transcribe` | Transcribe one short Malayalam/English WAV utterance | Sarvam |
+| `POST /api/transcribe` | Turn one short Malayalam or English WAV utterance into English text | Sarvam |
 | `POST /api/suggest` | Generate voice preview, palettes, or taglines | OpenRouter |
 | `POST /api/fonts` | Return or support brand-font selection data | Google Fonts/local logic |
 | `POST /api/logo` | Generate or refine logo concepts | OpenRouter images |
@@ -417,13 +416,13 @@ The browser can ask the server to run AI work, but it never receives provider ke
 | `POST /api/creative` | Generate poster/social variations and revisions | OpenRouter images |
 | `POST /api/campaign` | Milo's structured multi-post campaign plans | OpenRouter |
 | `POST /api/video` | Rhea's scripts plus Veo video production | OpenRouter + Gemini |
-| `POST /api/keys` | Validate, save, update, or remove server-side provider keys | OpenRouter/Sarvam validation |
+| `POST /api/keys` | Check a provider key before the browser saves it | OpenRouter/Sarvam/Gemini |
 
 Route implementations live under `src/app/api/*/route.ts`.
 
 ## Environment variables
 
-Copy `.env.example` to `.env` and fill in only what you need. All variables are server-side; none should be prefixed with `NEXT_PUBLIC_`.
+Copy `.env.example` to `.env` and fill in only what you need. These variables are server-side; none should be prefixed with `NEXT_PUBLIC_`.
 
 | Variable | Required? | Purpose |
 | --- | --- | --- |
@@ -477,7 +476,7 @@ Stop containers:
 docker compose down
 ```
 
-Stop containers **and delete server-saved API keys**:
+Stop containers **and delete their volume**:
 
 ```bash
 docker compose down -v
@@ -506,6 +505,20 @@ npm run dev
 ```
 
 Open <http://localhost:3000>.
+
+### Develop in Docker with watch
+
+The production path remains `docker compose up`. For a hot-reloading development container instead:
+
+```bash
+docker compose --profile dev watch web-dev
+```
+
+Open <http://localhost:3001>. Changes in `src/` and `public/` sync into the container; dependency, TypeScript, Next config, or Dockerfile changes rebuild the dev image. Stop with Ctrl+C, then:
+
+```bash
+docker compose --profile dev stop web-dev
+```
 
 ### Useful commands
 
@@ -550,13 +563,13 @@ OpenRouter powers:
 - Wispr chat
 - Poster and social image generation
 
-Add `OPENROUTER_API_KEY` in `.env` or enter it through **API keys** in the app.
+Add `OPENROUTER_API_KEY` in `.env` or enter it on the **Settings** page.
 
 ### Sarvam
 
 Sarvam powers spoken intake transcription for Malayalam and English.
 
-Add `SARVAM_API_KEY` in `.env` or enter it through **API keys** in the app. Voice transcription also needs OpenRouter configured because the transcript is interpreted into structured brand facts.
+Add `SARVAM_API_KEY` in `.env` or enter it on the **Settings** page. Voice transcription also needs OpenRouter configured because the transcript is interpreted into structured brand facts.
 
 ## Testing and verification
 
@@ -646,7 +659,7 @@ These rules are part of the product's identity and should not be removed casuall
 - The sign-in email field is the allowed exception: it floods orange with dark text once valid.
 - The lead agent is always Wispr; never expose the retired “tressa” name to users or prompts.
 - AI calls go through server routes.
-- Provider keys must never reach the browser or generated images.
+- Keys from `.env` never reach the browser; no key goes into the image or generated images.
 - The Docker build must remain self-contained.
 - Character art is not final yet; badge-based representations stand in until artwork arrives.
 
@@ -654,7 +667,7 @@ These rules are part of the product's identity and should not be removed casuall
 
 ### The app starts but AI features say a key is missing
 
-Add the key under **API keys** in the app or put it in `.env`, then restart the container if you changed `.env`.
+Add the key in **Settings** or put it in `.env`, then restart the container if you changed `.env`.
 
 ### A key entered in the app is rejected
 
@@ -690,15 +703,6 @@ Rebuild:
 docker compose up --build
 ```
 
-### Need a completely fresh server key store
-
-```bash
-docker compose down -v
-docker compose up --build
-```
-
-This removes the Docker volume containing app-entered keys. It does not by itself clear browser-local data.
-
 ## How the whole system is wired
 
 The one-sentence version: moub is a **single conversational agent (Wispr) in front of deterministic specialist pipelines** (Iris, Milo, Rhea), with browser-local state, server-mediated AI access, human approval gates before any money is spent, and an inspectable learning memory feeding back into every prompt.
@@ -724,12 +728,12 @@ The one-sentence version: moub is a **single conversational agent (Wispr) in fro
 └────────────────────────────────────────────────────────────┘
 ┌────────────────────────────────────────────────────────────┐
 │ STATE         IndexedDB: brand, chat, projects, memory     │
-│               server volume: API keys only                 │
+│               browser: own API keys (local storage)        │
 │               server itself: stateless                     │
 └────────────────────────────────────────────────────────────┘
 ┌────────────────────────────────────────────────────────────┐
 │ PROVIDERS     OpenRouter (chat+images) · Sarvam (speech)   │
-│               Gemini/Veo (video) — keys never leave server │
+│               Gemini/Veo (video) — server makes the calls  │
 └────────────────────────────────────────────────────────────┘
 ```
 
@@ -765,7 +769,7 @@ The design rule: control flow is deterministic (plan → approve → generate �
 
 Committed for the hackathon scope:
 
-- Stage 1: Docker setup, moub look, onboarding and team pages
+- Stage 1: Docker setup, moub look and onboarding
 - Stage 2: Typed/spoken brand description, voice, fonts, colors, logo, tagline, brand board and PDF handoff
 - Stage 3: Workspace tabs, Wispr chat, plan approval, poster/social generation, revisions and projects
 

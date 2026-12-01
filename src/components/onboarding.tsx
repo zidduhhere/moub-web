@@ -11,8 +11,8 @@ import { Colors, LogoStep, Tagline, Typography, VoicePreview } from "./design-st
 import { KeyPrompt, useKeys } from "./keys";
 import { Loader } from "./loader";
 import { Question } from "./scaffold";
+import { useStepUrl } from "./step-url";
 import { TeamBadge } from "./team-badge";
-import { TeamShowcase } from "./team-showcase";
 import { accents, ActionButton, ChoiceRow, ErrorLine, QuietButton, TextField } from "./ui";
 import { Gaps, Heard, Rant } from "./voice-intake";
 import { WorkspaceShell } from "./workspace";
@@ -46,10 +46,11 @@ function Flow({ userId, email, onSignedOut }: Props) {
   const storageKey = `moub.onboarding.v1:${userId}`;
   const [state, dispatch] = useReducer(reduce, storageKey, (key) => parseState(read(key)));
   const [saveFailed, setSaveFailed] = useState(false);
+  useStepUrl(state, dispatch);
   // Held here so pictures keep generating while the brand is being edited.
   const workspace = useWorkspace(userId, state.brand);
   async function signOut() {
-    if (!window.confirm("Sign out? Your brand, chats and posters in this browser will be deleted.")) return;
+    if (!window.confirm("Sign out? Your brand, chats, posters and API keys in this browser will be deleted.")) return;
     await workspace.reset();
     try {
       localStorage.removeItem(storageKey);
@@ -112,8 +113,6 @@ function Flow({ userId, email, onSignedOut }: Props) {
             </fieldset>
           </Question>
         );
-      case "team":
-        return <TeamShowcase onDone={next} />;
       case "welcome":
         return <Welcome name={state.name} email={email} onType={next} onTalk={() => askToSpeak(() => dispatch({ type: "talk" }))}
           onSignOut={signOut} connected={ai} onKeys={ask} />;
@@ -157,7 +156,7 @@ function Welcome({ name, email, onType, onTalk, onSignOut, connected, onKeys }: 
         <span className="break-words">{name}.</span>
       </h1>
       <p className="reveal max-w-[400px] text-sm text-ink-muted" style={{ animationDelay: "300ms" }}>
-        Let’s start with a few questions about your brand. Type your answers, or talk them through with Wispr if you’d rather speak.
+        Let’s start with a few questions about your brand. Talk them through with Wispr, or type your answers if you’d rather.
       </p>
       <div className="reveal mt-3 flex w-full max-w-[400px] items-center gap-4 rounded-[22px] border border-hairline bg-elevated/60 p-4 text-left" style={{ animationDelay: "450ms" }}>
         <TeamBadge member={team[0]} size={52} />
@@ -168,9 +167,9 @@ function Welcome({ name, email, onType, onTalk, onSignOut, connected, onKeys }: 
       </div>
       {!connected && <KeyPrompt>Add your OpenRouter key so Wispr and the team can work. Without it you can still type your brand in.</KeyPrompt>}
       <div className="reveal mt-3 flex w-full flex-col items-center gap-1" style={{ animationDelay: "600ms" }}>
-        <ActionButton onClick={onType}>Type the answers</ActionButton>
-        <QuietButton onClick={onTalk}>Talk with Wispr</QuietButton>
-        {connected && <QuietButton onClick={onKeys} className="text-xs">API keys</QuietButton>}
+        <ActionButton onClick={onTalk}>Talk with Wispr</ActionButton>
+        <QuietButton onClick={onType}>Type the answers</QuietButton>
+        {connected && <QuietButton onClick={onKeys} className="text-xs">Settings</QuietButton>}
       </div>
       <div className="flex max-w-full items-center gap-2.5 text-xs text-ink-muted">
         <span className="truncate">{email}</span>

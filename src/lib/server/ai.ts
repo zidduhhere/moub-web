@@ -1,7 +1,8 @@
 import "server-only";
 import { emptyBrand, brandTypes, normalizeHex, reaches, differentiators, voices, type Brand } from "@/lib/brand";
 import { getAuth0 } from "@/lib/auth0";
-import { readKey, type KeyName } from "./keys";
+import type { KeyName } from "@/lib/keys";
+import { readKey } from "./keys";
 
 // Models match the app's TressaVoiceConfig, OpenRouterProvider and ImagePrompt.
 const chatModel = "google/gemini-3.8-flash";
@@ -18,7 +19,7 @@ export class Problem extends Error {
 
 async function key(name: KeyName) {
   const value = await readKey(name);
-  if (!value) throw new Problem(`Add your ${name === "openrouter" ? "OpenRouter" : "Sarvam"} key in API keys to use this.`, 503);
+  if (!value) throw new Problem(`Add your ${name === "openrouter" ? "OpenRouter" : "Sarvam"} key in Settings to use this.`, 503);
   return value;
 }
 
@@ -147,11 +148,13 @@ export async function images(
   throw new Problem("The image service didn’t return a picture. Try again.");
 }
 
-/** One utterance (30 seconds at most) of 16 kHz mono WAV to text, in the language spoken. */
+/** One utterance (30 seconds at most) of 16 kHz mono WAV to English text, whatever Indian language or English was spoken. */
 export async function speechToText(wav: Blob): Promise<string> {
   const form = new FormData();
   form.set("model", "saaras:v4");
-  form.set("language_code", "ml-IN");
+  // Detect the language, and translate it to English.
+  form.set("language_code", "unknown");
+  form.set("mode", "translate");
   form.set("file", wav, "speech.wav");
   const response = await fetch("https://api.sarvam.ai/speech-to-text", {
     method: "POST",

@@ -94,12 +94,21 @@ export function Heard({ state, dispatch }: StepProps) {
   const { brand, evidence } = state;
   const set = (patch: Partial<typeof brand>) => dispatch({ type: "brand", patch });
   const quote = (field: IntakeField) =>
-    !isFilled(brand, field) ? <Note>I didn’t catch this one.</Note> : evidence[field] ? <Note>You said: “{evidence[field]}”</Note> : null;
+    !isFilled(brand, field) ? (
+      <p className="px-1 text-[13px] text-warm-yellow">I didn’t catch this one.</p>
+    ) : evidence[field] ? (
+      <p className="px-1 text-[13px] leading-relaxed break-words text-ink-muted">You said: “{evidence[field]}”</p>
+    ) : null;
   const fields = [
-    { field: "name", label: "Brand name" },
-    { field: "offering", label: "What you offer" },
-    { field: "audience", label: "Who it’s for" },
+    { field: "name", label: "Brand name", max: 80, rows: 1 },
+    { field: "offering", label: "What you offer", max: 600, rows: 2 },
+    { field: "audience", label: "Who it’s for", max: 600, rows: 2 },
   ] as const;
+  const extras = [
+    brand.reach && ["Where you work", reaches[brand.reach]],
+    brand.differentiators.length > 0 && ["Why people choose you", brand.differentiators.map((d) => differentiators[d]).join(", ")],
+  ].filter((x) => !!x);
+  const card = "flex flex-col gap-2.5 rounded-[28px] border border-hairline bg-panel p-4 sm:p-5";
 
   return (
     <Question title="Here’s what I heard" helper="Fix anything that’s off. I’ll ask about the rest next."
@@ -109,21 +118,40 @@ export function Heard({ state, dispatch }: StepProps) {
         dispatch({ type: "back" });
       }}
       onSubmit={() => dispatch({ type: "continue" })}>
-      {fields.map(({ field, label }) => (
-        <div key={field} className="flex w-full flex-col items-center gap-1">
-          <TextField label={label} placeholder="Not heard yet" value={brand[field]} error={null} onChange={(e) => set({ [field]: e.target.value })} />
-          {quote(field)}
-        </div>
-      ))}
-      <fieldset className="mt-2 flex w-full flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium text-ink-muted">Kind of brand</legend>
-        {(Object.keys(brandTypes) as (keyof typeof brandTypes)[]).filter((t) => t !== "undecided").map((t, i) => (
-          <ChoiceRow key={t} title={brandTypes[t]} accent={accents[i % accents.length]} selected={brand.type === t} onSelect={() => set({ type: t })} />
+      <div className="flex w-full flex-col gap-3 text-left">
+        {fields.map(({ field, label, max, rows }) => (
+          <div key={field} className={card}>
+            <label htmlFor={`heard-${field}`} className="px-1 text-sm font-medium">{label}</label>
+            {/* The field grows with its words, so nothing is cut off. */}
+            <textarea id={`heard-${field}`} rows={rows} maxLength={max} placeholder="Not heard yet" value={brand[field]}
+              onChange={(e) => set({ [field]: e.target.value.replace(/\n/g, " ") })}
+              className="field field-sizing-content min-h-14 w-full resize-none rounded-[22px] px-5 py-3.5 leading-relaxed" />
+            {quote(field)}
+          </div>
         ))}
-        {quote("type")}
-      </fieldset>
-      {brand.reach && <Note>Where you work: {reaches[brand.reach]}</Note>}
-      {brand.differentiators.length > 0 && <Note>Why people choose you: {brand.differentiators.map((d) => differentiators[d]).join(", ")}</Note>}
+        <fieldset className="rounded-[28px] border border-hairline bg-panel p-4 sm:p-5">
+          <legend className="sr-only">Kind of brand</legend>
+          <div className="flex flex-col gap-2.5">
+            <p aria-hidden className="px-1 text-sm font-medium">Kind of brand</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(Object.keys(brandTypes) as (keyof typeof brandTypes)[]).filter((t) => t !== "undecided").map((t, i) => (
+                <ChoiceRow key={t} title={brandTypes[t]} accent={accents[i % accents.length]} selected={brand.type === t} onSelect={() => set({ type: t })} />
+              ))}
+            </div>
+            {quote("type")}
+          </div>
+        </fieldset>
+        {extras.length > 0 && (
+          <dl className={card}>
+            {extras.map(([term, value]) => (
+              <div key={term} className="px-1">
+                <dt className="text-xs text-ink-muted">{term}</dt>
+                <dd className="text-sm break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
     </Question>
   );
 }

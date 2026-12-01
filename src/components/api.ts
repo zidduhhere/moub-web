@@ -1,3 +1,6 @@
+import { requestKeyHeaders } from "@/lib/keys";
+import { loadKeys } from "./key-store";
+
 /** Calls one of moub's server routes; throws a message that can be shown. */
 export async function api<T>(path: string, body: Blob | object, signal?: AbortSignal): Promise<T> {
   const audio = body instanceof Blob;
@@ -5,7 +8,7 @@ export async function api<T>(path: string, body: Blob | object, signal?: AbortSi
   try {
     response = await fetch(path, {
       method: "POST",
-      headers: { "Content-Type": audio ? "audio/wav" : "application/json" },
+      headers: { "Content-Type": audio ? "audio/wav" : "application/json", ...requestKeyHeaders(path, loadKeys()) },
       body: audio ? body : JSON.stringify(body),
       signal,
     });

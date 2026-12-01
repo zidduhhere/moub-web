@@ -2,13 +2,14 @@
 
 import { ActionButton, ProgressRail, QuietButton } from "./ui";
 
+/** Pinned to the page's top-left corner. `--page-left` is the width of anything docked there. */
 export function BackButton({ onClick, label = "Back" }: { onClick: () => void; label?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="absolute left-5 grid size-11 place-items-center rounded-full border border-hairline-strong bg-white/5 backdrop-blur hover:bg-white/10"
+      className="fixed top-[18px] left-[calc(var(--page-left,0px)+1.25rem)] z-30 grid size-11 place-items-center rounded-full border border-hairline-strong bg-elevated/85 backdrop-blur hover:bg-elevated-hover print:hidden"
     >
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
         <path d={label === "Close" ? "M3 3l8 8M11 3l-8 8" : "M9 2 4 7l5 5"} />

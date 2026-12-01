@@ -16,7 +16,7 @@ export const roles = {
 export type Role = keyof typeof roles;
 
 export const steps = [
-  "callName", "role", "team", "welcome",
+  "callName", "role", "welcome",
   "name", "type", "offering", "rant", "heard", "gaps",
   "analyzing", "audience", "reach", "differentiator", "voice", "voicePreview",
   "typography", "palette", "logo", "tagline", "review", "complete",
@@ -87,8 +87,7 @@ function nextQuestion(state: State, after: "analyzing" | "audience" | "reach" | 
 function nextStep(state: State): Step {
   switch (state.step) {
     case "callName": return "role";
-    case "role": return "team";
-    case "team": return "welcome";
+    case "role": return "welcome";
     case "welcome": return "name";
     case "name": return "type";
     case "type": return "offering";
@@ -202,13 +201,16 @@ export function reduce(state: State, action: Action): State {
 export function parseState(raw: string | null): State {
   try {
     const saved = JSON.parse(raw ?? "");
+    // The team pages are gone: progress saved on them moves to the screen after.
+    if (saved?.step === "team") saved.step = "welcome";
     if (
       steps.includes(saved?.step) &&
       typeof saved.name === "string" &&
       (saved.role === null || Object.hasOwn(roles, saved.role))
     ) {
       // Older saves lack the brand fields; fill them in.
-      return { ...initialState, ...saved, brand: { ...emptyBrand, ...saved.brand }, error: null };
+      const history = Array.isArray(saved.history) ? saved.history.filter((s: Step) => steps.includes(s)) : [];
+      return { ...initialState, ...saved, history, brand: { ...emptyBrand, ...saved.brand }, error: null };
     }
   } catch {}
   return initialState;

@@ -13,7 +13,7 @@ const base = "https://generativelanguage.googleapis.com/v1beta";
  */
 export async function video(prompt: string, aspectRatio: "16:9" | "9:16", signal: AbortSignal): Promise<string> {
   const key = await readKey("gemini");
-  if (!key) throw new Problem("Add your Google Gemini key in API keys to make videos.", 503);
+  if (!key) throw new Problem("Add your Google Gemini key in Settings to make videos.", 503);
   const auth = { "x-goog-api-key": key };
 
   const started = await fetch(`${base}/models/${model}:predictLongRunning`, {
@@ -27,7 +27,7 @@ export async function video(prompt: string, aspectRatio: "16:9" | "9:16", signal
   });
   if (!started.ok) {
     console.error("Veo start", started.status, await started.text());
-    if (started.status === 401 || started.status === 403) throw new Problem("Google didn’t accept that key. Check it in API keys.", 400);
+    if (started.status === 401 || started.status === 403) throw new Problem("Google didn’t accept that key. Check it in Settings.", 400);
     if (started.status === 429) throw new Problem("The video service is busy right now. Wait a minute and try again.");
     throw new Problem("The video service wouldn’t start. Try again in a moment.");
   }

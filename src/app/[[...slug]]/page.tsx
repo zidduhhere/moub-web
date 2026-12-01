@@ -18,7 +18,7 @@ async function Gate() {
   // Keys come from the running container, so never decide this at build time.
   await connection();
   const auth0 = getAuth0();
-  const keys = await keyStatus();
+  const keys = keyStatus();
   // Until the Auth0 keys are set, the sign-in page lets people in without a code.
   if (!auth0) return <Moub account={null} keys={keys} />;
   const session = await auth0.getSession();
