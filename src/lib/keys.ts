@@ -25,7 +25,7 @@ export function parseKeys(raw: string | null): Keys {
 
 const uses: Record<string, KeyName[]> = {
   "/api/chat": ["openrouter"], "/api/creative": ["openrouter"], "/api/campaign": ["openrouter"], "/api/intake": ["openrouter"],
-  "/api/suggest": ["openrouter"], "/api/logo": ["openrouter"], "/api/transcribe": ["sarvam"], "/api/video": ["openrouter", "gemini"],
+  "/api/suggest": ["openrouter"], "/api/logo": ["openrouter"], "/api/transcribe": ["sarvam"], "/api/speak": ["sarvam"], "/api/video": ["openrouter", "gemini"],
 };
 
 /** The headers for one route: only the keys that route uses. */

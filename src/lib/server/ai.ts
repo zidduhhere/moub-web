@@ -148,6 +148,25 @@ export async function images(
   throw new Problem("The image service didn’t return a picture. Try again.");
 }
 
+/** Narration for one scene, as a base64 WAV. */
+export async function textToSpeech(text: string, language: string, speaker: string, signal: AbortSignal): Promise<string> {
+  const response = await fetch("https://api.sarvam.ai/text-to-speech", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "api-subscription-key": await key("sarvam") },
+    body: JSON.stringify({ text, target_language_code: language, model: "bulbul:v3", speaker, speech_sample_rate: 24000 }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+  });
+  if (!response.ok) {
+    console.error("Sarvam speech", response.status, await response.text());
+    if (response.status === 403) throw new Problem("Sarvam didn’t accept that key. Check it in Settings.", 400);
+    if (response.status === 429) throw new Problem("Your Sarvam quota is used up, or it’s busy. Try again later.", 429);
+    throw new Problem("Sarvam couldn’t speak that. Try shorter, plainer words.");
+  }
+  const audio: unknown = (await response.json()).audios?.[0];
+  if (typeof audio !== "string" || !audio) throw new Problem("Sarvam didn’t return any sound. Try again.");
+  return audio;
+}
+
 /** One utterance (30 seconds at most) of 16 kHz mono WAV to English text, whatever Indian language or English was spoken. */
 export async function speechToText(wav: Blob): Promise<string> {
   const form = new FormData();
