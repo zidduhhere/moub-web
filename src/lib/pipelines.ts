@@ -63,6 +63,13 @@ export function parseCampaign(input: unknown): CampaignPlan | null {
   return { summary: text(plan.summary, 600), posts };
 }
 
+/** The name of the project made from one campaign post. */
+export const postName = (campaign: string, title: string) => `${campaign}: ${title}`.slice(0, 80);
+
+/** Whether a post already has its project. Older saves have no post number, so they match by name. */
+export const postMade = (children: { name: string; post?: number }[], campaign: string, title: string, index: number) =>
+  children.some((c) => (c.post === undefined ? c.name === postName(campaign, title) : c.post === index));
+
 // MARK: Rhea's video script
 
 export type StoryboardFrame = {

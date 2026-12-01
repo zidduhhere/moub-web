@@ -103,7 +103,12 @@ export function WorkspaceShell({ state, dispatch, workspace, email, onSignOut }:
       case "projects":
       case "poster":
       case "social":
+      case "campaign":
+      case "video":
         return <ProjectGrid key={section} workspace={workspace} output={section === "projects" ? undefined : section} onOpen={show} onCreate={() => go("home")} />;
+      // Milo works on the web: their page is the list of campaigns.
+      case "milo":
+        return <ProjectGrid key={section} workspace={workspace} output="campaign" onOpen={show} onCreate={() => go("home")} />;
       case "kit":
         return (
           <div className="pt-4 md:pt-8">

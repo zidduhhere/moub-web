@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { outputs, presetFor, type Output } from "@/lib/creative";
+import { postMade } from "@/lib/pipelines";
 import { KeyPrompt, useKeys } from "./keys";
 import { Loader } from "./loader";
 import { Picture, usePicture } from "./picture";
@@ -99,7 +100,6 @@ function CampaignView({ project: p, workspace, onBack }: { project: Project; wor
   const busy = p.status === "generating";
   const plan = p.campaign;
   const children = workspace.data!.projects.filter((x) => x.parentId === p.id);
-  const started = new Set(children.map((x) => x.name.split(": ").slice(1).join(": ")));
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-4 pb-6">
       <div className="relative flex h-20 items-center justify-center">
@@ -124,7 +124,7 @@ function CampaignView({ project: p, workspace, onBack }: { project: Project; wor
           {plan.summary && <p className="rounded-[28px] bg-panel p-5 text-[15px] leading-relaxed break-words">{plan.summary}</p>}
           <ol className="flex flex-col gap-3">
             {plan.posts.map((post, i) => {
-              const made = started.has(post.title);
+              const made = postMade(children, p.name, post.title, i);
               return (
                 <li key={i} className="flex flex-col gap-2 rounded-[28px] bg-panel p-5">
                   <div className="flex items-center justify-between gap-3">

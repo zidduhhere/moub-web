@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Brand } from "@/lib/brand";
 import { applyReply, emptyChat, note, userTurn, type Chat, type ModelMessage, type Plan } from "@/lib/chat";
 import { capturePreference, emptyMemory, forget, memoryContext, remember, type LearningMemory, type MemoryScope } from "@/lib/memory";
-import { pipelines, type CampaignPlan, type VideoScript } from "@/lib/pipelines";
+import { pipelines, postName, type CampaignPlan, type VideoScript } from "@/lib/pipelines";
 import { api, reason } from "./api";
 import { readFile, resize } from "./pictures";
 import { load, remove, removeAll, save } from "./store";
@@ -25,6 +25,8 @@ export type Project = Omit<Plan, "revision"> & {
   script?: VideoScript;
   /** The campaign this post belongs to, when spawned from one. */
   parentId?: string;
+  /** Which of the campaign's posts it was made from, from 0. */
+  post?: number;
 };
 
 export const imageKey = (userId: string, project: string, version: string) => `${userId}/image/${project}/${version}`;
@@ -153,8 +155,8 @@ export function useWorkspace(userId: string, brand: Brand) {
     if (!parent || !post) return;
     const project: Project = {
       id: crypto.randomUUID(), createdAt: Date.now(), status: "failed", progress: "", error: null,
-      versions: [], selected: null, parentId: campaignId,
-      name: `${parent.name}: ${post.title}`.slice(0, 80),
+      versions: [], selected: null, parentId: campaignId, post: index,
+      name: postName(parent.name, post.title),
       brief: `${post.brief}${post.caption ? ` Caption to draw copy from: ${post.caption}` : ""}`,
       output: "social", presetId: "social-portrait", quantity: 1,
     };

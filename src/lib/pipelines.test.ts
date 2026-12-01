@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseCampaign, parseScript } from "./pipelines.ts";
+import { postMade, postName, parseCampaign, parseScript } from "./pipelines.ts";
 import { memoryContext, remember, emptyMemory, type MemoryScope } from "./memory.ts";
 
 test("a campaign keeps only well-formed posts and sensible days and channels", () => {
@@ -49,4 +49,19 @@ test("scoped memory reaches its own pipeline and unscoped lessons reach everywhe
   assert.ok(copy.includes("captions under ten words"));
   assert.ok(!copy.includes("stock photo handshakes"));
   assert.ok(visual.includes("warm colors") && copy.includes("warm colors"));
+});
+
+test("a campaign post stays marked as made, however long or punctuated the names", () => {
+  const campaign = "Diwali: Launch of the whole festive jewellery collection for women";
+  const title = "A look inside the collection";
+  const name = postName(campaign, title);
+  assert.equal(name.length, 80);
+  // Saved before posts were numbered: matched by the name it was given.
+  assert.equal(postMade([{ name }], campaign, title, 0), true);
+  assert.equal(postMade([{ name }], campaign, "Last call", 1), false);
+  assert.equal(postMade([{ name: postName("Diwali: Sale", "Day one") }], "Diwali: Sale", "Day one", 0), true);
+  // Numbered posts match by place, even when truncation makes two names alike.
+  assert.equal(postMade([{ name, post: 0 }], campaign, title, 0), true);
+  assert.equal(postMade([{ name, post: 0 }], campaign, title, 1), false);
+  assert.equal(postMade([], campaign, title, 0), false);
 });
