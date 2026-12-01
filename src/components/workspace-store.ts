@@ -2,41 +2,33 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Brand } from "@/lib/brand";
+import { reelFromScript } from "@/lib/reel";
+import { defaultVoice } from "@/lib/voice";
 import { applyReply, emptyChat, note, userTurn, type Chat, type ModelMessage, type Plan } from "@/lib/chat";
-import { capturePreference, emptyMemory, forget, memoryContext, remember, type LearningMemory, type MemoryScope } from "@/lib/memory";
+import { capturePreference, emptyMemory, forget, memoryContext, remember, type MemoryScope } from "@/lib/memory";
 import { pipelines, postName, type CampaignPlan, type VideoScript } from "@/lib/pipelines";
+import { normalizeWorkspaceData, type Photo, type Project, type WorkspaceData } from "@/lib/workspace-data";
 import { api, reason } from "./api";
+import { brandFamilies } from "./editor-fonts";
+import { useKeys } from "./keys";
 import { readFile, resize } from "./pictures";
+import { narrate } from "./narrate";
+import { keepReel, reelsKey } from "./reel-store";
 import { load, remove, removeAll, save } from "./store";
 
-export type Photo = { name: string; data: string };
-export type Version = { id: string; createdAt: number; label: string };
-export type Project = Omit<Plan, "revision"> & {
-  id: string;
-  createdAt: number;
-  status: "generating" | "ready" | "partial" | "failed";
-  progress: string;
-  error: string | null;
-  versions: Version[];
-  selected: string | null;
-  /** Milo's plan, for campaign projects. */
-  campaign?: CampaignPlan;
-  /** Rhea's script and storyboard, for video projects. */
-  script?: VideoScript;
-  /** The campaign this post belongs to, when spawned from one. */
-  parentId?: string;
-  /** Which of the campaign's posts it was made from, from 0. */
-  post?: number;
-};
+export type { Photo, Project, Version } from "@/lib/workspace-data";
 
 export const imageKey = (userId: string, project: string, version: string) => `${userId}/image/${project}/${version}`;
 const photosKey = (userId: string, project: string) => `${userId}/photos/${project}`;
 const interrupted = "This was interrupted. Anything already made is kept.";
 
-type Data = { projects: Project[]; chat: Chat; memory: LearningMemory };
+type Data = WorkspaceData;
 
 /** Projects and the Home chat, kept in the browser. Work keeps running while you move around. */
 export function useWorkspace(userId: string, brand: Brand) {
+  const { status: connected } = useKeys();
+  const hasGemini = connected.gemini.source !== null;
+  const hasSarvam = connected.sarvam.source !== null;
   const [data, setData] = useState<Data | null>(null);
   const [thinking, setThinking] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -61,15 +53,15 @@ export function useWorkspace(userId: string, brand: Brand) {
 
   useEffect(() => {
     let live = true;
-    load<Data>(`${userId}/workspace`)
+    load<unknown>(`${userId}/workspace`)
       .catch(() => { setSaveFailed(true); return undefined; })
       .then((saved) => {
         if (!live) return;
         // Nothing is still running after a reload.
+        const normalized = normalizeWorkspaceData(saved);
         current.current = {
-          chat: saved?.chat ?? emptyChat,
-          memory: saved?.memory ?? emptyMemory,
-          projects: (saved?.projects ?? []).map((p) =>
+          ...normalized,
+          projects: normalized.projects.map((p) =>
             p.status === "generating" ? { ...p, status: p.versions.length ? "partial" : "failed", error: interrupted } : p),
         };
         setData(current.current);
@@ -112,16 +104,55 @@ export function useWorkspace(userId: string, brand: Brand) {
     };
   }
 
+  /** The fallback when Gemini isn't available: Rhea's script, rendered in this browser with Remotion. */
+  async function makeWithRemotion(p: Project, request: object, signal: AbortSignal) {
+    patchProject(p.id, (x) => ({ ...x, progress: "Gemini isn’t available, so Rhea is writing scenes for Remotion…" }));
+    // A video can still be made from the brand's own words if no script can be written.
+    const script = await api<{ script: VideoScript }>("/api/video", { ...request, scriptOnly: true }, signal)
+      .then((r) => r.script, (e) => { if (signal.aborted) throw e; return null; });
+    const brand = brandRef.current;
+    let reel = reelFromScript(brand, script, { id: p.id.replace(/^reel-/, ""), name: p.name, ratio: p.presetId === "video-landscape" ? "landscape" : "vertical" });
+    // With a Sarvam key the video gets a voice. If that fails it's still made, and the reason is shown.
+    let silent: string | null = null;
+    if (hasSarvam) {
+      patchProject(p.id, (x) => ({ ...x, progress: "Sarvam is recording the voiceover" }));
+      try {
+        reel = await narrate(reel, defaultVoice, signal, (next) => { reel = next; });
+      } catch (e) {
+        if (signal.aborted) throw e;
+        silent = `The voiceover couldn’t be added: ${reason(e)}`;
+      }
+    }
+    await keepReel(userId, reel);
+    patchProject(p.id, (x) => ({ ...x, ...(script && { script }), progress: "Making the video in your browser. Keep this tab open" }));
+    const { exportReel } = await import("./reel-export");
+    const { names, fonts } = brandFamilies(brand.fontPairing);
+    const blob = await exportReel({ reel, fonts, logo: brand.logo }, names, signal, () => {});
+    const version = { id: crypto.randomUUID(), createdAt: Date.now(), label: "Remotion" };
+    await save(imageKey(userId, p.id, version.id), blob);
+    patchProject(p.id, (x) => ({ ...x, versions: [...x.versions, version], selected: version.id }));
+    if (silent) throw new Error(`${silent} Choose Edit video to try again.`);
+  }
+
   /** Runs the project's pipeline. Images make their missing variations one at a time so finished ones are kept. */
   const generate = (id: string) =>
     job(id, async (p, signal) => {
       const pipeline = pipelines[p.output];
       if (pipeline?.kind === "video") {
-        patchProject(id, (x) => ({ ...x, progress: "Rhea is scripting and producing. Video takes a few minutes" }));
-        const made = await api<{ script: VideoScript; video: string }>("/api/video", {
+        const request = {
           brand: { ...brandRef.current, logo: null }, brief: p.brief, presetId: p.presetId,
           memory: memoryContext(current.current.memory, 8, ["correction", "preference"], "visual"),
-        }, signal);
+        };
+        if (!hasGemini) return makeWithRemotion(p, request, signal);
+        patchProject(id, (x) => ({ ...x, progress: "Rhea is scripting and producing. Video takes a few minutes" }));
+        let made: { script: VideoScript; video: string };
+        try {
+          made = await api<{ script: VideoScript; video: string }>("/api/video", request, signal);
+        } catch (e) {
+          if (signal.aborted) throw e;
+          // Gemini refused or is down: make it here instead.
+          return makeWithRemotion(p, request, signal);
+        }
         patchProject(id, (x) => ({ ...x, script: made.script }));
         const blob = await (await fetch(`data:video/mp4;base64,${made.video}`)).blob();
         const version = { id: crypto.randomUUID(), createdAt: Date.now(), label: "A" };
@@ -164,6 +195,29 @@ export function useWorkspace(userId: string, brand: Brand) {
     void generate(project.id);
   }
 
+  /** Keeps a hand-edited picture as a new version; the one it came from stays. */
+  async function saveEdit(id: string, blob: Blob) {
+    const version = { id: crypto.randomUUID(), createdAt: Date.now(), label: "Edited" };
+    await save(imageKey(userId, id, version.id), blob);
+    patchProject(id, (p) => ({ ...p, versions: [...p.versions, version], selected: version.id, error: null }));
+  }
+
+  /** Keeps a video exported from the studio as a project; each export adds a version. */
+  async function saveVideo(reelId: string, made: { name: string; brief: string; presetId: string; blob: Blob }) {
+    // A video first made from the chat keeps its project.
+    const id = current.current.projects.some((p) => p.id === reelId) ? reelId : `reel-${reelId}`;
+    const version = { id: crypto.randomUUID(), createdAt: Date.now(), label: "Export" };
+    await save(imageKey(userId, id, version.id), made.blob);
+    const earlier = current.current.projects.find((p) => p.id === id);
+    const project: Project = {
+      id, createdAt: earlier?.createdAt ?? Date.now(), status: "ready", progress: "", error: null,
+      name: made.name || "Untitled video", brief: made.brief, output: "video", presetId: made.presetId, quantity: 1,
+      versions: [...(earlier?.versions ?? []), version], selected: version.id,
+    };
+    change((d) => ({ ...d, projects: earlier ? d.projects.map((p) => (p.id === id ? project : p)) : [project, ...d.projects] }));
+    return id;
+  }
+
   const revise = (id: string, request: string) => {
     learn("correction", `Visual feedback: ${request}`, "revision", "visual");
     return job(id, async (p, signal) => {
@@ -171,7 +225,9 @@ export function useWorkspace(userId: string, brand: Brand) {
       const blob = p.selected && (await load<Blob>(imageKey(userId, id, p.selected)));
       if (!blob) throw new Error("That picture is no longer on this device.");
       const previous = await resize(await readFile(blob), 1536, "image/jpeg");
-      await draw(id, { ...(await common(p)), previous, change: request }, "Revision", signal);
+      // A cropped picture keeps its new shape.
+      const { width, height } = await createImageBitmap(blob);
+      await draw(id, { ...(await common(p)), previous, change: request, shape: { width, height } }, "Revision", signal);
     });
   };
 
@@ -256,6 +312,7 @@ export function useWorkspace(userId: string, brand: Brand) {
     change(() => ({ projects: [], chat: emptyChat, memory: emptyMemory }));
     await removeAll(`${userId}/image/`).catch(() => {});
     await removeAll(`${userId}/photos/`).catch(() => {});
+    await remove(reelsKey(userId)).catch(() => {});
   }
 
   function editPlan(messageId: string, plan: Plan) {
@@ -274,7 +331,7 @@ export function useWorkspace(userId: string, brand: Brand) {
   }
 
   return {
-    userId, data, thinking, saveFailed, photos, setPhotos, send, approve, editPlan, generate, revise, deleteProject, reset, spawnPost,
+    userId, data, thinking, saveFailed, photos, setPhotos, send, approve, editPlan, generate, revise, saveEdit, saveVideo, deleteProject, reset, spawnPost,
     stop: (id: string) => jobs.current.get(id)?.abort(),
     select: (id: string, version: string) => patchProject(id, (p) => ({ ...p, selected: version })),
     clearChat: () => setChat(() => emptyChat),
