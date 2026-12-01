@@ -3,10 +3,12 @@
 import { useRef, useState } from "react";
 import { outputs, presetFor, type Output } from "@/lib/creative";
 import { postMade } from "@/lib/pipelines";
+import { editPath, reelPath, sectionPath } from "@/lib/routes";
 import { KeyPrompt, useKeys } from "./keys";
 import { Loader } from "./loader";
 import { Picture, usePicture } from "./picture";
 import { CardGrid, type CardGridHandle } from "./project-card";
+import { reelOf } from "./reel-store";
 import { BackButton } from "./scaffold";
 import { ErrorLine, Note, QuietButton } from "./ui";
 import { imageKey, type Project, type Workspace } from "./workspace-store";
@@ -47,6 +49,10 @@ export function ProjectGrid({ workspace, output, onOpen, onCreate }: {
 
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 px-4 py-6 md:px-8">
+      {(!output || output === "video") && (
+        <button type="button" onClick={() => window.history.pushState({ moub: true }, "", sectionPath("studio"))}
+          className="min-h-11 self-end rounded-full border border-hairline-strong px-5 text-sm font-medium hover:bg-elevated">Video studio</button>
+      )}
       <header className="flex items-baseline justify-between gap-3">
         <h1 className="text-[26px] leading-tight font-medium">{output ? outputs[output] : "All projects"}</h1>
         {all.length > 0 && (
@@ -172,11 +178,17 @@ export function ProjectView(props: { project: Project; workspace: Workspace; onB
 }
 
 function VideoView({ project: p, workspace, onBack }: { project: Project; workspace: Workspace; onBack: () => void }) {
-  const { video: canVideo, ask } = useKeys();
+  const { video: canVideo, ask, status: connected } = useKeys();
   const version = p.versions.find((v) => v.id === p.selected);
   const stored = usePicture(version ? imageKey(workspace.userId, p.id, version.id) : null);
   const busy = p.status === "generating";
-  const file = stored?.blob ? new File([stored.blob], `${p.name.replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "video"}.mp4`, { type: "video/mp4" }) : null;
+  const unmade = p.status === "failed" || p.status === "partial";
+  // Without Gemini an old "add your Gemini key" failure is no longer a dead end, so it isn't shown.
+  const error = !canVideo && p.error?.includes("Gemini key") ? null : p.error;
+  // Remotion videos are made here in the browser and can be edited; the others are Rhea's.
+  const reel = reelOf(p);
+  const type = stored?.blob?.type.includes("webm") ? "webm" : "mp4";
+  const file = stored?.blob ? new File([stored.blob], `${p.name.replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "video"}.${type}`, { type: `video/${type}` }) : null;
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-4 pb-6">
       <div className="relative flex h-20 items-center justify-center">
@@ -188,7 +200,14 @@ function VideoView({ project: p, workspace, onBack }: { project: Project; worksp
         <video src={stored.url} controls playsInline className="mx-auto max-h-[65dvh] max-w-full rounded-[22px]" />
       ) : (
         <div className="grid min-h-64 place-items-center rounded-[28px] bg-panel text-sm text-ink-muted">
-          {busy ? <Loader size={72} /> : version ? "Loading…" : "Nothing made yet."}
+          {busy ? <Loader size={72} /> : version ? "Loading…" : unmade && !canVideo ? (
+            <div className="flex max-w-sm flex-col items-center gap-3 px-6 py-8 text-center">
+              <p className="text-[17px] font-medium text-ink">Gemini isn’t available</p>
+              <p>moub can make this with Remotion instead: moving text on your brand colors, rendered in your browser, {connected.sarvam.source !== null ? "with a Sarvam voiceover" : "with no sound"}.</p>
+              <button type="button" onClick={() => void workspace.generate(p.id)} className="min-h-12 rounded-full bg-burnt-orange px-7 text-sm font-medium text-white">Make it with Remotion</button>
+              <button type="button" onClick={ask} className="min-h-10 text-[13px] underline">Add a Gemini key instead</button>
+            </div>
+          ) : "Nothing made yet."}
         </div>
       )}
 
@@ -199,19 +218,20 @@ function VideoView({ project: p, workspace, onBack }: { project: Project; worksp
           <QuietButton onClick={() => workspace.stop(p.id)} className="ml-auto">Stop</QuietButton>
         </div>
       )}
-      {p.error && <ErrorLine>{p.error}</ErrorLine>}
-      {(p.status === "failed" || p.status === "partial") && (
-        canVideo ? (
-          <button type="button" onClick={() => void workspace.generate(p.id)} className="min-h-11 self-start rounded-full bg-burnt-orange px-5 text-sm font-medium text-white">Try again</button>
-        ) : (
-          <div className="self-start"><KeyPrompt>Add your Google Gemini key to make videos.</KeyPrompt></div>
-        )
+      {error && <ErrorLine>{error}</ErrorLine>}
+      {/* The empty preview above already offers Remotion when there's no video and no Gemini. */}
+      {unmade && (canVideo || version) && (
+        <button type="button" onClick={() => void workspace.generate(p.id)} className="min-h-11 self-start rounded-full bg-burnt-orange px-5 text-sm font-medium text-white">Try again</button>
       )}
 
       {file && stored?.url && (
         <div className="flex flex-wrap items-center gap-2">
-          <a href={stored.url} download={file.name} className="grid min-h-11 place-items-center rounded-full bg-ink px-6 text-sm font-medium text-background">Download MP4</a>
-          <span className="text-xs text-ink-muted">8 seconds · 720p</span>
+          <a href={stored.url} download={file.name} className="grid min-h-11 place-items-center rounded-full bg-ink px-6 text-sm font-medium text-background">Download {type.toUpperCase()}</a>
+          {reel && (
+            <button type="button" onClick={() => window.history.pushState({ moub: true }, "", reelPath(reel))}
+              className="min-h-11 rounded-full border border-hairline-strong px-5 text-sm font-medium">Edit video</button>
+          )}
+          <span className="text-xs text-ink-muted">720p</span>
         </div>
       )}
 
@@ -235,7 +255,6 @@ function VideoView({ project: p, workspace, onBack }: { project: Project; worksp
         <dt className="text-xs text-ink-muted">Brief</dt>
         <dd className="break-words whitespace-pre-wrap">{p.brief}</dd>
       </dl>
-      {!canVideo && !busy && <div className="self-center"><button type="button" onClick={ask} className="min-h-11 rounded-full border border-hairline-strong px-5 text-sm font-medium">Open settings</button></div>}
       <QuietButton onClick={() => { if (window.confirm(`Delete “${p.name}” and its video?`)) { onBack(); void workspace.deleteProject(p.id); } }}
         className="self-center text-error!">Delete project</QuietButton>
     </div>
@@ -296,6 +315,8 @@ function CreativeView({ project: p, workspace, onBack }: { project: Project; wor
 
       {file && picture?.url && (
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" disabled={busy} onClick={() => window.history.pushState({ moub: true }, "", editPath(p.id))}
+            className="min-h-11 rounded-full bg-burnt-orange px-6 text-sm font-medium text-white disabled:opacity-45">Edit photo</button>
           <a href={picture.url} download={file.name} className="grid min-h-11 place-items-center rounded-full bg-ink px-6 text-sm font-medium text-background">Download PNG</a>
           {canShare && (
             <button type="button" onClick={() => void navigator.share({ files: [file] }).catch(() => {})}

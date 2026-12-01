@@ -33,7 +33,9 @@ const motionWelcome = () => window.matchMedia("(prefers-reduced-motion: no-prefe
 function amount(p: Project, made: number) {
   if (p.output === "campaign") return p.campaign ? `${made} of ${count(p.campaign.posts.length, "post")} made` : `${count(p.quantity, "post")} planned`;
   if (p.output === "video") return p.script ? `${p.script.duration} seconds` : "Short video";
-  return p.versions.length < p.quantity ? `${p.versions.length} of ${count(p.quantity, "variation")}` : count(p.versions.length, "version");
+  // Variations are lettered; edits and revisions don't fill a variation's place.
+  const drawn = p.versions.filter((v) => v.label.length === 1).length;
+  return drawn < p.quantity ? `${drawn} of ${count(p.quantity, "variation")}` : count(p.versions.length, "version");
 }
 
 // MARK: Previews
@@ -58,7 +60,7 @@ function Thumbnail({ storageKey, selected }: { storageKey: string; selected: boo
 }
 
 /** The artwork, lit by a blurred copy of itself so every card takes on its own colors. */
-function Artwork({ project: p, userId }: { project: Project; userId: string }) {
+function Artwork({ project: p, userId, compact = false }: { project: Project; userId: string; compact?: boolean }) {
   const picture = usePicture(p.selected ? imageKey(userId, p.id, p.selected) : null);
   if (!p.selected) return <Empty project={p} />;
   if (!picture?.url) {
@@ -71,7 +73,7 @@ function Artwork({ project: p, userId }: { project: Project; userId: string }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={picture.url} alt="" aria-hidden className="absolute inset-0 size-full scale-125 object-cover opacity-45 blur-2xl" />
       )}
-      <span className={`card-art absolute inset-0 flex items-center justify-center p-4 ${p.versions.length > 1 ? "pb-14" : ""}`}>
+      <span className={`card-art absolute inset-0 flex items-center justify-center p-3 ${!compact && p.versions.length > 1 ? "pb-14" : ""}`}>
         {video ? (
           <video src={`${picture.url}#t=0.1`} muted playsInline preload="metadata" aria-hidden className="max-h-full max-w-full rounded-xl shadow-2xl shadow-black/60" />
         ) : (
@@ -79,7 +81,7 @@ function Artwork({ project: p, userId }: { project: Project; userId: string }) {
           <img src={picture.url} alt="" className="max-h-full max-w-full rounded-xl object-contain shadow-2xl shadow-black/60" />
         )}
       </span>
-      {p.versions.length > 1 && (
+      {!compact && p.versions.length > 1 && (
         <span className="absolute right-3 bottom-3 flex gap-1.5">
           {p.versions.slice(-4).map((v) => <Thumbnail key={v.id} storageKey={imageKey(userId, p.id, v.id)} selected={v.id === p.selected} />)}
         </span>
@@ -110,19 +112,19 @@ function Timeline({ project: p }: { project: Project }) {
 
 // MARK: Card
 
+/** The artwork rises a little toward the pointer. Mouse only. */
+function lift(event: React.PointerEvent<HTMLButtonElement>, up: boolean) {
+  if (event.pointerType !== "mouse" || !motionWelcome()) return;
+  const art = event.currentTarget.querySelector(".card-art");
+  if (art) gsap.to(art, { y: up ? -6 : 0, scale: up ? 1.04 : 1, duration: 0.45, ease: "power3.out", overwrite: true });
+}
+
 function ProjectCard({ project: p, userId, made, onOpen }: {
   project: Project; userId: string; made: number; onOpen: (id: string) => void;
 }) {
   const agent = team.find((m) => m.id === pipelines[p.output]?.agent) ?? team[0];
   const size = p.output === "campaign" ? null : presetFor(p.output, p.presetId).label;
   const note = p.status === "generating" ? p.progress : p.error;
-
-  /** The artwork rises a little toward the pointer. Mouse only. */
-  function lift(event: React.PointerEvent<HTMLButtonElement>, up: boolean) {
-    if (event.pointerType !== "mouse" || !motionWelcome()) return;
-    const art = event.currentTarget.querySelector(".card-art");
-    if (art) gsap.to(art, { y: up ? -6 : 0, scale: up ? 1.04 : 1, duration: 0.45, ease: "power3.out", overwrite: true });
-  }
 
   return (
     <button type="button" onClick={() => onOpen(p.id)} onPointerEnter={(e) => lift(e, true)} onPointerLeave={(e) => lift(e, false)}
@@ -154,6 +156,40 @@ function ProjectCard({ project: p, userId, made, onOpen }: {
   );
 }
 
+/** A campaign at a glance: how many posts, laid out on their days. */
+function Days({ project: p }: { project: Project }) {
+  if (!p.campaign) return <Empty project={p} />;
+  const { posts } = p.campaign;
+  return (
+    <span className="card-art flex h-full flex-col items-center justify-center gap-3 bg-lavender/10 px-5">
+      <span className="text-[15px] font-medium">{count(posts.length, "post")}</span>
+      <span aria-hidden className="relative flex w-full max-w-40 items-center justify-between">
+        <span className="absolute inset-x-0 h-px bg-lavender/60" />
+        {posts.map((post, i) => <span key={i} className="relative size-3 rounded-full bg-lavender" />)}
+      </span>
+      <span className="text-xs text-ink-muted">Over {count(Math.max(...posts.map((post) => post.day)), "day")}</span>
+    </span>
+  );
+}
+
+/** For the new chat screen: the work, its name, and a status only when something needs saying. */
+function RecentCard({ project: p, userId, onOpen }: { project: Project; userId: string; onOpen: (id: string) => void }) {
+  return (
+    <button type="button" onClick={() => onOpen(p.id)} onPointerEnter={(e) => lift(e, true)} onPointerLeave={(e) => lift(e, false)}
+      className="flex size-full min-w-0 flex-col overflow-hidden rounded-[22px] border border-hairline bg-panel text-left transition-colors hover:border-hairline-strong hover:bg-elevated">
+      <span className="relative block aspect-[4/3] w-full shrink-0 overflow-hidden bg-black/30">
+        {p.output === "campaign" ? <Days project={p} /> : <Artwork project={p} userId={userId} compact />}
+      </span>
+      <span className="flex w-full flex-col gap-1 px-3.5 py-3">
+        <span className="truncate text-sm font-medium">{p.name}</span>
+        {p.status === "ready"
+          ? <span className="truncate text-xs text-ink-muted">{outputs[p.output]}</span>
+          : <StatusPill status={p.status} />}
+      </span>
+    </button>
+  );
+}
+
 // MARK: Grid
 
 export type CardGridHandle = {
@@ -162,7 +198,8 @@ export type CardGridHandle = {
 };
 
 /** Cards deal in once when the grid appears, then reflow smoothly as the list changes. */
-export function CardGrid({ projects, all, userId, onOpen, ref }: {
+export function CardGrid({ projects, all, userId, onOpen, ref, recent = false }: {
+  /** The smaller cards of the new chat screen. */ recent?: boolean;
   projects: Project[]; /** Every project, to count a campaign's finished posts. */ all: Project[];
   userId: string; onOpen: (id: string) => void; ref?: React.Ref<CardGridHandle>;
 }) {
@@ -201,10 +238,11 @@ export function CardGrid({ projects, all, userId, onOpen, ref }: {
   });
 
   return (
-    <ul ref={list} className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-4">
+    <ul ref={list} className={recent ? "grid grid-cols-2 gap-3 sm:grid-cols-3" : "grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-4"}>
       {projects.map((p) => (
         <li key={p.id} data-flip-id={p.id} className="min-w-0">
-          <ProjectCard project={p} userId={userId} onOpen={onOpen} made={all.filter((x) => x.parentId === p.id).length} />
+          {recent ? <RecentCard project={p} userId={userId} onOpen={onOpen} />
+            : <ProjectCard project={p} userId={userId} onOpen={onOpen} made={all.filter((x) => x.parentId === p.id).length} />}
         </li>
       ))}
     </ul>
