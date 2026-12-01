@@ -66,14 +66,12 @@ body {
   border-color: color-mix(in srgb, var(--tint) 40%, transparent);
 }
 
-/* The sidebar: a floating panel with orange light catching its top edge. */
+/* The sidebar: docked to the left edge, with orange light catching its top. */
 .sidebar {
-  border: 1px solid transparent;
-  border-radius: 28px;
+  border-right: 1px solid var(--color-hairline);
   background:
-    linear-gradient(color-mix(in srgb, var(--color-burnt-orange) 14%, var(--color-panel)), color-mix(in srgb, var(--color-burnt-orange) 14%, var(--color-panel))) padding-box,
-    linear-gradient(rgb(224 190 83 / 0.55), rgb(204 96 57 / 0.25) 35%, transparent 75%) border-box,
-    var(--color-background);
+    linear-gradient(color-mix(in srgb, var(--color-burnt-orange) 22%, transparent), transparent 40%),
+    var(--color-panel);
 }
 
 /* Text inputs: a quiet grey fill. Brand colors are for choices and actions, not fields. */
