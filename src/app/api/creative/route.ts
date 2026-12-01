@@ -17,14 +17,18 @@ export function POST(request: Request) {
     const change = previous ? clip(body.change, 500) : "";
     if (previous && !change) throw new Problem("Say what to change.", 400);
     const preset = presetFor(output, clip(body.presetId, 40));
+    const side = (v: unknown) => (typeof v === "number" && v >= 1 && v <= 10_000 ? Math.round(v) : 0);
+    const sent = (body.shape ?? {}) as Record<string, unknown>;
+    const shape = previous && side(sent.width) && side(sent.height) ? { width: side(sent.width), height: side(sent.height) } : undefined;
     const prompt = imagePrompt({
+      shape,
       brand, brief, output, presetId: preset.id, variant: Number(body.variant) || 0,
       hasLogo: Boolean(logo), photos: photos.length, change: change || undefined,
       memory: clip(body.memory, 1200) || undefined,
     });
     // The current creative leads a revision; then the logo, then the person's photos.
     const references = [previous, logo, ...(previous ? [] : photos)].filter((x) => x !== null);
-    const [image] = await images(prompt, { aspect: aspectRatio(preset), references, signal: request.signal });
+    const [image] = await images(prompt, { aspect: aspectRatio({ ...preset, ...shape }), references, signal: request.signal });
     return { image };
   });
 }

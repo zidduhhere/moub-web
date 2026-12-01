@@ -23,7 +23,7 @@ export const presets: Record<Output, Preset[]> = {
   ],
   // Campaigns are plans, not pictures: the single preset is a placeholder so plan math works.
   campaign: [p("campaign-plan", "Campaign plan", 0, 0)],
-  // Veo only makes 16:9 and 9:16.
+  // Gemini Omni only makes 16:9 and 9:16 here.
   video: [
     p("video-vertical", "Vertical 9:16", 720, 1280),
     p("video-landscape", "Landscape 16:9", 1280, 720),
@@ -73,6 +73,8 @@ export type Job = {
   photos: number;
   /** Set for a revision: the current creative is attached first. */
   change?: string;
+  /** The current creative's size, when a revision must keep a shape the preset doesn't have. */
+  shape?: { width: number; height: number };
   /** Short lessons remembered from the person's corrections and preferences. */
   memory?: string;
 };
@@ -98,7 +100,9 @@ export function imagePrompt(job: Job): string {
   const preset = presetFor(job.output, job.presetId);
   const parsed = parseStyles(job.brief);
   const direction = parsed.styles.map((s) => s.direction).join(" ");
-  const canvas = `Canvas ${preset.label} (${preset.width}x${preset.height}), aspect ratio ${aspectRatio(preset)}.`;
+  const canvas = job.shape
+    ? `Canvas ${job.shape.width}x${job.shape.height}, aspect ratio ${aspectRatio({ ...preset, ...job.shape })}.`
+    : `Canvas ${preset.label} (${preset.width}x${preset.height}), aspect ratio ${aspectRatio(preset)}.`;
   const learning = job.memory?.trim()
     ? `Learned preferences and corrections from this person's earlier work: ${job.memory}. Respect them when they apply; the current brief wins if they conflict.`
     : "";
