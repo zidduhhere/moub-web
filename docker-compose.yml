@@ -15,6 +15,24 @@ services:
     volumes:
       - moub-data:/app/data
     restart: unless-stopped
+    develop:
+      watch:
+        # This is the production build, so any change rebuilds the image and
+        # replaces the container. For instant reloads use web-dev below.
+        - action: rebuild
+          path: ./src
+        - action: rebuild
+          path: ./public
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./package-lock.json
+        - action: rebuild
+          path: ./next.config.ts
+        - action: rebuild
+          path: ./tsconfig.json
+        - action: rebuild
+          path: ./Dockerfile
 
   web-dev:
     profiles: ["dev"]
