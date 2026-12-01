@@ -15,13 +15,98 @@ function MicButton({ listening, size = 80, disabled, onClick }: { listening: boo
     <button type="button" onClick={onClick} disabled={disabled}
       aria-label={listening ? "Stop recording" : "Start talking"}
       style={{ width: size, height: size }}
-      className={`grid shrink-0 place-items-center rounded-full border-[2.5px] disabled:opacity-40 ${listening ? "border-burnt-orange text-burnt-orange motion-safe:animate-pulse" : "border-ink"}`}>
+      className={`grid shrink-0 place-items-center rounded-full border-[2.5px] transition-[color,border-color,box-shadow] duration-500 disabled:opacity-40 motion-safe:transition-transform motion-safe:active:scale-95 ${
+        listening
+          ? "border-burnt-orange text-burnt-orange shadow-[0_0_32px_rgb(204_96_57/0.30)]"
+          : "border-ink"
+      }`}>
       <svg width={size * 0.4} height={size * 0.4} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
         {listening ? <rect x="6" y="6" width="12" height="12" rx="2" /> : (
           <path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 1 0-8 0v5a4 4 0 0 0 4 4Zm7-4h-2a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11Z" />
         )}
       </svg>
     </button>
+  );
+}
+
+/**
+ * The pillowtalk animation, ported from the native app's PillowtalkCapsules:
+ * concentric frames hugging the screen edge that ripple inward. They swell
+ * with your voice while you speak (burnt orange) and breathe gently while
+ * the pipeline thinks (blue). Drawn with one rAF loop writing straight to
+ * the ring elements, so the voice level never triggers a React render.
+ * With reduced motion the frames freeze on a single calm frame.
+ */
+function Pillowtalk({ listening, working, level }: { listening: boolean; working: boolean; level: { readonly current: number } }) {
+  const host = useRef<HTMLDivElement>(null);
+  const live = useRef({ listening, working });
+  useEffect(() => {
+    live.current = { listening, working };
+  }, [listening, working]);
+
+  useEffect(() => {
+    const node = host.current;
+    if (!node) return;
+    const rings = Array.from(node.children) as HTMLElement[];
+    const count = rings.length;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const blue = [71, 116, 227];
+    const orange = [204, 96, 57];
+    let tint = [...(live.current.listening ? orange : blue)];
+    // Crossfades energy between the voice level and the idle breath, so
+    // starting and stopping the recording never snaps.
+    let blend = live.current.listening ? 1 : 0;
+    let frame = 0;
+
+    const draw = (time: number) => {
+      const t = time / 1000;
+      const reduced = media.matches;
+      const reach = Math.min(node.clientWidth, node.clientHeight) * 0.42;
+      const { listening, working } = live.current;
+      const target = listening ? orange : blue;
+      tint = tint.map((c, i) => c + (target[i] - c) * 0.07);
+      blend += ((listening ? 1 : 0) - blend) * 0.07;
+      const breath = working ? (0.5 + 0.5 * Math.sin(t * 2.4)) * 0.6 : 0.15 + 0.1 * Math.sin(t * 0.8);
+      const energy = reduced ? 0.3 : blend * level.current + (1 - blend) * breath;
+      const [r, g, b] = tint.map(Math.round);
+      for (let i = 0; i < count; i++) {
+        const f = i / (count - 1); // 0 = outer edge
+        // A wave travelling inward; louder voice, taller wave.
+        const wave = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(t * 2.0 - f * 3.2);
+        const glow = Math.min(1, energy * (0.55 + 0.9 * wave));
+        // Frames breathe outward toward the screen edge with the voice.
+        const inset = Math.max(0, f * reach - energy * 14 * (1 - f));
+        const ring = rings[i];
+        ring.style.inset = `${inset.toFixed(1)}px`;
+        ring.style.borderRadius = `${(26 + f * reach * 0.5).toFixed(1)}px`;
+        ring.style.backgroundColor = `rgb(${r} ${g} ${b} / ${((0.025 + 0.05 * glow) * (1 - f * 0.4)).toFixed(4)})`;
+        ring.style.border = `${(1.5 + 3 * glow * (1 - f)).toFixed(2)}px solid rgb(${r} ${g} ${b} / ${(0.1 + 0.45 * glow * (1 - f * 0.55)).toFixed(4)})`;
+      }
+    };
+
+    const tick = (time: number) => {
+      draw(time);
+      frame = requestAnimationFrame(tick);
+    };
+    const sync = () => {
+      cancelAnimationFrame(frame);
+      if (media.matches) draw(performance.now());
+      else frame = requestAnimationFrame(tick);
+    };
+    media.addEventListener("change", sync);
+    sync();
+    return () => {
+      cancelAnimationFrame(frame);
+      media.removeEventListener("change", sync);
+    };
+  }, [level]);
+
+  return (
+    <div ref={host} aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden blur-[0.6px]">
+      {Array.from({ length: 8 }, (_, i) => (
+        <div key={i} className="absolute" />
+      ))}
+    </div>
   );
 }
 
@@ -58,10 +143,12 @@ export function Rant({ dispatch, canSpeak }: StepProps & { canSpeak: boolean }) 
 
   return (
     <main className="flex min-h-dvh flex-col">
+      {/* The frames hug the screen edge behind everything else; typing hides them, as in the app. */}
+      {!typing && <Pillowtalk listening={mic.stage === "listening"} working={busy} level={mic.level} />}
       <div className="relative flex h-20 shrink-0 items-center">
         <BackButton label="Close" onClick={() => dispatch({ type: "back" })} />
       </div>
-      <div className="enter mx-auto flex w-full max-w-[560px] flex-1 flex-col items-center justify-center gap-5 px-5 pb-16 text-center">
+      <div className="enter relative mx-auto flex w-full max-w-[560px] flex-1 flex-col items-center justify-center gap-5 px-5 pb-16 text-center">
         <h1 className="text-[30px] leading-tight font-medium text-balance sm:text-[46px]">Tell me about your business</h1>
         <p className="max-w-[420px] text-sm text-ink-muted">What you do, who it’s for, what makes it yours. Say as much as you like in Malayalam or English. I’ll ask about anything I miss.</p>
         {typing ? (

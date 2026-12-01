@@ -39,13 +39,27 @@ export function useRecorder(onText: (text: string) => void) {
   const [stage, setStage] = useState<"idle" | "listening" | "working">("idle");
   const [error, setError] = useState<string | null>(null);
   const active = useRef<MediaRecorder | null>(null);
+  // Live microphone level 0…1, mutated in place so the recording animation
+  // can read it every frame without re-rendering. Matches the native app's
+  // RMS × 9 scaling with a fast attack and a smooth decay.
+  const level = useRef(0);
+  const meter = useRef<{ context: AudioContext; frame: number } | null>(null);
   const run = useRef(0);
   const timer = useRef<number>(undefined);
   const latest = useRef(onText);
   useEffect(() => { latest.current = onText; });
 
+  function stopMeter() {
+    if (!meter.current) return;
+    cancelAnimationFrame(meter.current.frame);
+    void meter.current.context.close();
+    meter.current = null;
+    level.current = 0;
+  }
+
   function cancel() {
     run.current += 1;
+    stopMeter();
     window.clearTimeout(timer.current);
     const recorder = active.current;
     active.current = null;
@@ -66,10 +80,31 @@ export function useRecorder(onText: (text: string) => void) {
       return;
     }
     if (mine !== run.current) return stream.getTracks().forEach((t) => t.stop());
+    // Metering is decorative: the recording animation reads the level, so a
+    // failure here must never cost the person their recording.
+    stopMeter();
+    try {
+      const context = new AudioContext();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 2048;
+      context.createMediaStreamSource(stream).connect(analyser);
+      const data = new Float32Array(analyser.fftSize);
+      const sample = () => {
+        if (!meter.current) return;
+        analyser.getFloatTimeDomainData(data);
+        let sum = 0;
+        for (const v of data) sum += v * v;
+        const scaled = Math.min(1, Math.sqrt(sum / data.length) * 9);
+        level.current = Math.max(scaled, level.current * 0.86);
+        meter.current.frame = requestAnimationFrame(sample);
+      };
+      meter.current = { context, frame: requestAnimationFrame(sample) };
+    } catch { /* no meter, no problem */ }
     const recorder = new MediaRecorder(stream);
     const parts: Blob[] = [];
     recorder.ondataavailable = (e) => parts.push(e.data);
     recorder.onstop = async () => {
+      stopMeter();
       stream.getTracks().forEach((t) => t.stop());
       if (mine !== run.current) return;
       setStage("working");
@@ -103,5 +138,5 @@ export function useRecorder(onText: (text: string) => void) {
     }
   }
 
-  return { stage, error, toggle, cancel };
+  return { stage, error, level, toggle, cancel };
 }
