@@ -4,19 +4,23 @@ import { useEffect, useRef, useState } from "react";
 import { textOn, type Brand } from "@/lib/brand";
 import { pairingById } from "@/lib/fonts";
 import type { ChatMessage, Plan } from "@/lib/chat";
-import { clampQuantity, outputs, parseStyles, presetFor, presets, styles, type Output } from "@/lib/creative";
+import { reelPath } from "@/lib/routes";
+import { outputs, parseStyles, presets, styles, type Output } from "@/lib/creative";
 import { family } from "./brand-fonts";
 import { Icon } from "./icons";
 import { KeyPrompt, useKeys } from "./keys";
 import { Loader } from "./loader";
 import { readFile, resize } from "./pictures";
+import { PlanCard } from "./plan-card";
 import { CardGrid, StatusPill } from "./project-card";
 import { useRecorder } from "./recorder";
+import { reelOf } from "./reel-store";
 import { TeamBadge } from "./team-badge";
 import { team } from "@/lib/team";
-import { ErrorLine, Note, QuietButton, TextArea, TextField } from "./ui";
+import { ErrorLine, Note, QuietButton } from "./ui";
+import { VoiceButton } from "./voice-button";
 import { imageKey, type Project, type Workspace } from "./workspace-store";
-import { Picture } from "./picture";
+import { Picture, usePicture } from "./picture";
 
 const tints = ["var(--color-burnt-orange)", "var(--color-lavender)", "var(--color-ochre)", "var(--color-blue)"];
 const icons = ["box", "calendar", "sparkles", "wave"] as const;
@@ -29,7 +33,10 @@ const ideas = (name: string) => [
   { title: "Make a short video", detail: "Rhea scripts and produces it", brief: "Make a short video introducing our brand." },
 ];
 
-const pill = "min-h-11 shrink-0 rounded-full border border-hairline bg-white/5 px-3 text-sm text-ink";
+/** A composer setting that shows its value, sized like the buttons beside it. */
+const choice = "h-11 shrink-0 rounded-full border border-hairline bg-elevated px-3 text-[13px] text-ink hover:bg-elevated-hover md:h-9";
+/** The kinds of work that come in sizes. */
+const sized = ["poster", "social", "video"] as const;
 /** The app's composer button: an elevated circle with a hairline ring. */
 const circle = "grid size-11 shrink-0 place-items-center rounded-full border border-hairline bg-elevated hover:bg-elevated-hover aria-expanded:border-hairline-strong md:size-9";
 const row = "flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm hover:bg-white/5 aria-checked:bg-white/10 md:min-h-9";
@@ -43,7 +50,7 @@ export function Home({ name, brand, workspace, onOpen, onSeeAll }: {
   const [output, setOutput] = useState<Output | "">("");
   const [size, setSize] = useState("");
   const [quantity, setQuantity] = useState(0);
-  const [menu, setMenu] = useState<"output" | "style" | "options" | null>(null);
+  const [menu, setMenu] = useState<"output" | "style" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -157,7 +164,7 @@ export function Home({ name, brand, workspace, onOpen, onSeeAll }: {
                 <h2 className="text-[15px] font-medium">Recent work</h2>
                 <QuietButton onClick={onSeeAll}>See all</QuietButton>
               </div>
-              <CardGrid projects={data!.projects.slice(0, 3)} all={data!.projects} userId={workspace.userId} onOpen={onOpen} />
+              <CardGrid recent projects={data!.projects.slice(0, 3)} all={data!.projects} userId={workspace.userId} onOpen={onOpen} />
             </section>
           ) : (
             <FirstCreation brand={brand} onStart={() => use(`Create a social post introducing ${brand.name} to new customers.`)} />
@@ -176,27 +183,14 @@ export function Home({ name, brand, workspace, onOpen, onSeeAll }: {
                   <span className="font-medium">/{s.tag}</span><span className="truncate text-xs text-ink-muted">{s.description}</span>
                 </button>
               ))
-            ) : menu === "output" ? (
+            ) : (
               <div role="radiogroup" aria-label="What to make">
                 {(["", "poster", "social", "campaign", "video"] as const).map((value) => (
                   <button key={value} type="button" role="radio" aria-checked={output === value} className={row}
-                    onClick={() => { setOutput(value); setSize(""); setMenu(null); }}>
+                    onClick={() => { setOutput(value); setSize(""); setQuantity(0); setMenu(null); }}>
                     {value ? outputs[value] : "Let Wispr decide"}
                   </button>
                 ))}
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2 p-2">
-                {output && output !== "campaign" ? (
-                  <select aria-label="Size" className={pill} value={size} onChange={(e) => setSize(e.target.value)}>
-                    <option value="">Any size</option>
-                    {presets[output].map((p) => <option key={p.id} value={p.id}>{p.label}{p.width ? ` · ${p.width}×${p.height}` : ""}</option>)}
-                  </select>
-                ) : <Note>{output === "campaign" ? "Milo plans the posts; sizes come when you make them." : "Choose what to make to pick a size."}</Note>}
-                <select aria-label="Variations" className={pill} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))}>
-                  <option value={0}>Default variations</option>
-                  {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n} variation{n === 1 ? "" : "s"}</option>)}
-                </select>
               </div>
             )}
           </div>
@@ -216,7 +210,7 @@ export function Home({ name, brand, workspace, onOpen, onSeeAll }: {
             </ul>
           )}
           <textarea ref={box} rows={1} value={text} maxLength={2000} aria-label="Describe what you want to create"
-            placeholder={mic.stage === "listening" ? "Listening. Tap the microphone to finish." : mic.stage === "working" ? "Listening back…" : "Describe what you want to create"}
+            placeholder={mic.stage === "listening" ? "Listening. Tap Stop to finish." : mic.stage === "working" ? "Listening back…" : "Describe what you want, by voice or text"}
             onChange={(e) => { setText(e.target.value); setMenu(null); }}
             onKeyDown={(e) => {
               if (e.key === "Escape") setMenu(null);
@@ -235,31 +229,50 @@ export function Home({ name, brand, workspace, onOpen, onSeeAll }: {
               ))}
             </div>
           )}
-          <div className="flex items-center gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+          <div className="flex items-end gap-2">
+            {/* Wraps on narrow screens, so no setting hides off the side. */}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               <label className={`${circle} cursor-pointer has-focus-visible:outline-2`} title="Attach photos">
                 <Icon name="paperclip" size={16} /><span className="sr-only">Attach photos</span>
                 <input type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={photos.length >= 3} className="sr-only"
                   onChange={(e) => { void attach(e.target.files); e.target.value = ""; }} />
               </label>
-              <button type="button" disabled={mic.stage === "working"} onClick={() => askToSpeak(mic.toggle)}
-                aria-label={mic.stage === "listening" ? "Stop recording" : "Speak your idea"} title="Speak your idea (Malayalam or English)"
-                className={`${circle} disabled:opacity-40 ${mic.stage === "listening" ? "border-burnt-orange! text-burnt-orange" : ""}`}>
-                <Icon name={mic.stage === "listening" ? "stop" : "mic"} size={16} />
-              </button>
               <button {...toggle("output")} aria-label={`Output: ${output ? outputs[output] : "Wispr decides"}`} title="What to make" className={circle}>
                 <Icon name={output === "poster" ? "poster" : output === "social" ? "grid" : "sparkles"} size={16} />
               </button>
               <button {...toggle("style")} aria-label="Style" title="Style: type /minimal, /3d and more in your brief" className={circle}><Icon name="tag" size={16} /></button>
-              <button {...toggle("options")} aria-label="Size and options" title="Size and options" className={circle}><Icon name="sliders" size={16} /></button>
+              {output !== "campaign" && (
+                <select aria-label="Aspect ratio" title="Aspect ratio" className={choice} value={size}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setSize(id);
+                    // Picking a size also says what kind of thing to make.
+                    const kind = sized.find((o) => presets[o].some((p) => p.id === id));
+                    if (kind) setOutput(kind);
+                  }}>
+                  <option value="">Any ratio</option>
+                  {sized.filter((o) => !output || o === output).map((o) => (
+                    <optgroup key={o} label={outputs[o]}>
+                      {presets[o].map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              )}
+              {output !== "video" && (
+                <select aria-label={output === "campaign" ? "Posts" : "Variations"} title="How many" className={choice} value={quantity}
+                  onChange={(e) => setQuantity(Number(e.target.value))}>
+                  <option value={0}>{output === "campaign" ? "Any number of posts" : "Any number"}</option>
+                  {(output === "campaign" ? [2, 3, 4] : [1, 2, 3, 4]).map((n) => (
+                    <option key={n} value={n}>{n} {output === "campaign" ? "posts" : n === 1 ? "variation" : "variations"}</option>
+                  ))}
+                </select>
+              )}
               <span className="flex shrink-0 gap-1 px-1.5" title={`Using ${brand.name}’s colors`}>
                 {brand.palette.slice(0, 5).map((c, i) => <span key={i} className="size-3.5 rounded-full border border-hairline-strong" style={{ background: c }} />)}
               </span>
             </div>
-            <button type="submit" aria-label="Send" disabled={!text.trim() || thinking || !ai}
-              className="grid size-11 shrink-0 place-items-center rounded-full bg-burnt-orange text-white disabled:opacity-35">
-              {thinking ? <Loader size={18} quiet /> : <Icon name="up" size={17} />}
-            </button>
+            <VoiceButton stage={mic.stage} level={mic.level} send={Boolean(text.trim())} sending={thinking}
+              disabled={thinking || !ai} onSpeak={() => askToSpeak(mic.toggle)} />
           </div>
         </form>
       </div>
@@ -328,75 +341,16 @@ function Message({ message: m, live, workspace, onOpen, onChip }: {
   }
 }
 
-/** "Here's what I'll create." Nothing is spent until Generate. */
-function PlanCard({ id, plan, live, workspace }: { id: string; plan: Plan; live: boolean; workspace: Workspace }) {
-  const { ai, ask } = useKeys();
-  const [draft, setDraft] = useState<Plan | null>(null);
-  const [change, setChange] = useState("");
-  const preset = presetFor(plan.output, plan.presetId);
-  const row = (label: string, value: string) => (
-    <div><dt className="text-xs text-ink-muted">{label}</dt><dd className="text-sm break-words whitespace-pre-wrap">{value}</dd></div>
-  );
-
+/** The finished video, playable in the chat, saying so when Remotion stood in for Gemini. */
+function CreatedVideo({ project, userId }: { project: Project; userId: string }) {
+  const version = project.versions.find((v) => v.id === project.selected);
+  const stored = usePicture(version ? imageKey(userId, project.id, version.id) : null);
+  if (!stored?.url) return null;
   return (
-    <section className="flex flex-col gap-3 rounded-[28px] border border-hairline bg-panel p-5">
-      <h3 className="text-[15px] font-medium">
-        {live ? "Here’s what I’ll create" : "Earlier plan"}
-        {plan.revision > 0 && <span className="ml-2 text-xs text-ink-muted">Draft {plan.revision + 1}</span>}
-      </h3>
-      {draft ? (
-        <div className="flex flex-col gap-3">
-          <TextField label="Title" value={draft.name} error={null} maxLength={80} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-          <TextArea label="Brief" rows={5} maxLength={2000} value={draft.brief} error={null} onChange={(e) => setDraft({ ...draft, brief: e.target.value })} />
-          <div className="flex flex-wrap gap-2">
-            {draft.output !== "campaign" && (
-              <select aria-label="Size" className={pill} value={draft.presetId} onChange={(e) => setDraft({ ...draft, presetId: e.target.value })}>
-                {presets[draft.output].map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-              </select>
-            )}
-            <select aria-label="Variations" className={pill} value={draft.quantity} onChange={(e) => setDraft({ ...draft, quantity: clampQuantity(e.target.value) })}>
-              {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}×</option>)}
-            </select>
-          </div>
-        </div>
-      ) : (
-        <dl className="flex flex-col gap-3">
-          {row("Title", plan.name)}
-          {row("Brief", plan.brief)}
-          {plan.output === "campaign"
-            ? row("Format", `Campaign plan, ${plan.quantity} posts by Milo`)
-            : plan.output === "video"
-              ? row("Format", `Video, ${preset.label}, by Rhea`)
-              : row("Format", `${outputs[plan.output]}, ${preset.label}, ${plan.quantity} variation${plan.quantity === 1 ? "" : "s"}`)}
-          {plan.output === "campaign"
-            ? row("Cost", "One plan now; each post costs an image only when you make it, billed to your OpenRouter account")
-            : plan.output === "video"
-              ? row("Cost", "One script plus video generation, billed to your provider accounts")
-              : row("Cost", `${plan.quantity} high-quality image${plan.quantity === 1 ? "" : "s"}, billed to your OpenRouter account`)}
-        </dl>
-      )}
-      {live && (draft ? (
-        <div className="flex gap-2">
-          <button type="button" disabled={!draft.name.trim() || !draft.brief.trim()}
-            onClick={() => { workspace.editPlan(id, draft); setDraft(null); }}
-            className="min-h-11 rounded-full bg-ink px-5 text-sm font-medium text-background disabled:opacity-45">Done</button>
-          <QuietButton onClick={() => setDraft(null)}>Cancel</QuietButton>
-        </div>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" disabled={workspace.thinking} onClick={() => (ai ? void workspace.approve(id) : ask())}
-              className="min-h-11 rounded-full bg-burnt-orange px-6 text-sm font-medium text-white disabled:opacity-45">Generate</button>
-            <QuietButton onClick={() => setDraft(plan)}>Edit</QuietButton>
-          </div>
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); workspace.send(change, { revising: id }); setChange(""); }}>
-            <input aria-label="Change something" placeholder="Change something…" value={change} maxLength={500} onChange={(e) => setChange(e.target.value)}
-              className="field min-h-11 min-w-0 flex-1 rounded-full px-4" />
-            {change.trim() && <button type="submit" disabled={workspace.thinking} className="min-h-11 rounded-full px-4 text-sm font-medium">Send</button>}
-          </form>
-        </>
-      ))}
-    </section>
+    <>
+      <video src={stored.url} controls playsInline className="max-h-96 max-w-full self-start rounded-2xl" />
+      {version?.label === "Remotion" && <Note>Made with Remotion because Gemini wasn’t available.</Note>}
+    </>
   );
 }
 
@@ -405,7 +359,9 @@ function CreationCard({ plan, project, workspace, onOpen }: { plan: Plan; projec
   return (
     <section className="flex flex-col gap-3 rounded-[28px] border border-hairline bg-panel p-5">
       <h3 className="text-[15px] font-medium break-words">{project.name}</h3>
-      {project.versions.length > 0 && (
+      {project.output === "video" ? (
+        <CreatedVideo project={project} userId={workspace.userId} />
+      ) : project.versions.length > 0 && (
         <div className="grid grid-cols-2 gap-2">
           {project.versions.map((v) => (
             <button key={v.id} type="button" onClick={() => { workspace.select(project.id, v.id); onOpen(project.id); }} aria-label={`Open version ${v.label}`}>
@@ -417,7 +373,7 @@ function CreationCard({ plan, project, workspace, onOpen }: { plan: Plan; projec
       {project.status === "generating" && (
         <div className="flex items-center gap-3">
           <Loader size={28} />
-          <Note>{project.progress || "Getting ready…"} It takes about a minute each.</Note>
+          <Note>{project.progress || "Getting ready…"}{project.output !== "video" && " It takes about a minute each."}</Note>
           <QuietButton onClick={() => workspace.stop(project.id)} className="ml-auto">Stop</QuietButton>
         </div>
       )}
@@ -427,6 +383,10 @@ function CreationCard({ plan, project, workspace, onOpen }: { plan: Plan; projec
           <button type="button" onClick={() => void workspace.generate(project.id)} className="min-h-11 rounded-full bg-burnt-orange px-5 text-sm font-medium text-white">Try again</button>
         )}
         <button type="button" onClick={() => onOpen(project.id)} className="min-h-11 rounded-full border border-hairline-strong px-5 text-sm font-medium">Open project</button>
+        {reelOf(project) && (
+          <button type="button" onClick={() => window.history.pushState({ moub: true }, "", reelPath(reelOf(project)!))}
+            className="min-h-11 rounded-full border border-hairline-strong px-5 text-sm font-medium">Edit video</button>
+        )}
       </div>
     </section>
   );

@@ -2,21 +2,22 @@
 
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { textOn } from "@/lib/brand";
-import { outputs, type Output } from "@/lib/creative";
 import { kindLabels } from "@/lib/memory";
 import { roles } from "@/lib/onboarding";
-import { parseRoute, projectPath, sectionPath, type Section } from "@/lib/routes";
-import { team, type Member } from "@/lib/team";
+import { parseRoute, projectPath, reelPath, sectionPath, type Section } from "@/lib/routes";
+import { team } from "@/lib/team";
 import { BrandKit } from "./brand-kit";
 import { Home } from "./home";
 import { Icon } from "./icons";
 import { useKeys } from "./keys";
 import { Loader } from "./loader";
+import { PhotoEditor } from "./photo-editor";
 import { ProjectGrid, ProjectView } from "./projects";
 import { Settings } from "./settings";
+import { Sidebar, useSidebar } from "./sidebar";
 import type { StepProps } from "./steps";
-import { Doodle, TeamBadge } from "./team-badge";
+import { TeamBadge } from "./team-badge";
+import { VideoStudio } from "./video-studio";
 import type { Workspace } from "./workspace-store";
 function MemoryCard({ workspace }: { workspace: Workspace }) {
   const lessons = workspace.data?.memory.entries ?? [];
@@ -53,8 +54,6 @@ function MemoryCard({ workspace }: { workspace: Workspace }) {
 }
 
 
-type Agent = Extract<Member["id"], "milo" | "nora" | "axel">;
-
 const tabs = [
   { section: "home", label: "Home", icon: "plus" },
   { section: "projects", label: "Projects", icon: "grid" },
@@ -66,19 +65,27 @@ export function WorkspaceShell({ state, dispatch, workspace, email, onSignOut }:
   workspace: Workspace; email: string; onSignOut: () => void;
 }) {
   // The address says which screen is open, so reload, back and shared bookmarks work.
-  const { section, project: open } = parseRoute(usePathname());
-  const [menu, setMenu] = useState(false);
+  const { section, project: open, editing, reel } = parseRoute(usePathname());
+  const sidebar = useSidebar();
+  /** Counts new creations, so each one gets an empty composer. */
+  const [creation, setCreation] = useState(0);
   const { ai, speech, video: videoKey } = useKeys();
   const { brand } = state;
 
   /** Changes screen without reloading, so work in progress carries on. */
   const visit = (path: string) => {
     if (path !== window.location.pathname) window.history.pushState({ moub: true }, "", path);
-    setMenu(false);
     window.scrollTo(0, 0);
   };
   const go = (to: Section) => visit(sectionPath(to));
   const show = (id: string) => visit(projectPath(id));
+  /** A new creation always starts on a clean page. What was already made stays in Projects. */
+  const create = () => {
+    workspace.clearChat();
+    workspace.setPhotos([]);
+    setCreation((n) => n + 1);
+    go("new");
+  };
   /** Back to where the project was opened from, or to the list after a direct visit. */
   const leaveProject = () => (window.history.state?.moub ? window.history.back() : go("projects"));
 
@@ -86,33 +93,30 @@ export function WorkspaceShell({ state, dispatch, workspace, email, onSignOut }:
   const projects = workspace.data.projects;
   const project = projects.find((p) => p.id === open);
 
-  const row = (label: string, icon: React.ReactNode, selected: boolean, onClick: () => void, tint = "var(--color-burnt-orange)") => (
-    <button key={label} type="button" aria-current={selected ? "page" : undefined} onClick={onClick}
-      style={selected ? { background: `color-mix(in srgb, ${tint} 35%, transparent)` } : undefined}
-      className={`flex min-h-10 w-full shrink-0 items-center gap-3 rounded-full px-3.5 text-left text-[13px] ${selected ? "text-ink" : "text-ink-muted hover:bg-ink/7"}`}>
-      <span className="grid w-[22px] shrink-0 place-items-center">{icon}</span>
-      <span className="truncate">{label}</span>
-    </button>
-  );
-  const heading = (title: string) => <p className="px-3.5 pt-4 pb-1 text-xs text-ink-muted">{title}</p>;
-  const at = (s: Section) => !project && section === s;
-
   function content() {
+    if (project && editing && project.selected && (project.output === "poster" || project.output === "social")) {
+      const close = () => (window.history.state?.moub ? window.history.back() : window.history.replaceState(null, "", projectPath(project.id)));
+      return <PhotoEditor project={project} workspace={workspace} brand={brand} onClose={close} />;
+    }
     if (project) return <ProjectView key={project.id} project={project} workspace={workspace} onBack={leaveProject} />;
     switch (section) {
       case "home":
-        return <Home name={state.name} brand={brand} workspace={workspace} onOpen={show} onSeeAll={() => go("projects")} />;
+      case "new":
+        return <Home key={`${section}-${creation}`} name={state.name} brand={brand} workspace={workspace} onOpen={show} onSeeAll={() => go("projects")} />;
       case "projects":
       case "poster":
       case "social":
       case "campaign":
       case "video":
-        return <ProjectGrid key={section} workspace={workspace} output={section === "projects" ? undefined : section} onOpen={show} onCreate={() => go("home")} />;
+        return <ProjectGrid key={section} workspace={workspace} output={section === "projects" ? undefined : section} onOpen={show} onCreate={create} />;
       // Milo works on the web: their page is the list of campaigns.
       case "milo":
-        return <ProjectGrid key={section} workspace={workspace} output="campaign" onOpen={show} onCreate={() => go("home")} />;
+        return <ProjectGrid key={section} workspace={workspace} output="campaign" onOpen={show} onCreate={create} />;
       case "settings":
         return <Settings />;
+      case "studio":
+        return <VideoStudio workspace={workspace} brand={brand} open={reel ?? null} onOpen={(id) => visit(reelPath(id))}
+          onBack={() => (window.history.state?.moub ? window.history.back() : go("studio"))} />;
       case "kit":
         return (
           <div className="pt-4 md:pt-8">
@@ -152,58 +156,17 @@ export function WorkspaceShell({ state, dispatch, workspace, email, onSignOut }:
   }
 
   return (
-    <div className="flex min-h-dvh md:pl-[268px] md:[--page-left:268px] print:pl-0">
-      {/* Wide screens: the app's floating sidebar, centered on the left. */}
-      <div className="fixed inset-y-0 left-0 hidden w-[268px] flex-col justify-center py-6 pr-1 pl-6 md:flex print:hidden">
-        <nav aria-label="Sections" className="sidebar flex max-h-full flex-col gap-1 p-3">
-          <div className="flex min-h-0 flex-col gap-1 overflow-y-auto">
-            {row("New creation", <Icon name="newCreation" size={16} />, at("home"), () => go("home"))}
-            {row("Brand kit", <Icon name="kit" size={16} />, at("kit"), () => go("kit"))}
-            {row("Settings", <Icon name="sliders" size={16} />, at("settings"), () => go("settings"))}
-            {heading("Projects")}
-            {row("All projects", <Icon name="grid" size={16} />, at("projects"), () => go("projects"))}
-            {(Object.keys(outputs) as Output[]).map((o) =>
-              row(outputs[o], <Icon name={o === "poster" ? "poster" : "grid"} size={16} />, at(o), () => go(o)))}
-            {heading("Team")}
-            {team.filter((m): m is Member & { id: Agent } => ["milo", "nora", "axel"].includes(m.id)).map((m) =>
-              row(m.name, <Doodle id={m.id} />, at(m.id), () => go(m.id), m.tint))}
-            {projects.length > 0 && heading("Recent")}
-            {projects.slice(0, 4).map((p) => (
-              <div key={p.id}>{row(p.name, <Icon name="clock" size={16} />, open === p.id, () => show(p.id))}</div>
-            ))}
-          </div>
-          <div className="mt-3 flex shrink-0 flex-col gap-1">
-            {menu && (
-              <div className="flex flex-col gap-1 rounded-[22px] bg-black/30 p-1.5">
-                {row("Account", <Icon name="account" size={16} />, at("account"), () => go("account"))}
-                <button type="button" onClick={onSignOut} className="min-h-10 rounded-full px-3.5 text-left text-[13px] text-error hover:bg-ink/7">Sign out</button>
-              </div>
-            )}
-            <button type="button" aria-expanded={menu} aria-label={`Brand and account: ${brand.name}`} onClick={() => setMenu(!menu)}
-              className="flex min-h-[50px] w-full items-center gap-2.5 rounded-full bg-black/50 px-3 text-left">
-              {brand.logo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={brand.logo} alt="" className="size-[30px] shrink-0 rounded-full bg-white object-contain p-0.5" />
-              ) : (
-                <span className="grid size-[30px] shrink-0 place-items-center rounded-full text-xs font-medium"
-                  style={{ background: brand.palette[0] ?? "var(--color-burnt-orange)", color: textOn(brand.palette[0] ?? "#CC6039") }}>
-                  {brand.name.slice(0, 1).toUpperCase()}
-                </span>
-              )}
-              <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{brand.name}</span>
-              <span className="text-ink-muted"><Icon name="more" size={16} /></span>
-            </button>
-          </div>
-        </nav>
-      </div>
+    <div className={`flex min-h-dvh print:pl-0 ${sidebar.narrow ? "md:pl-[72px] md:[--page-left:72px]" : "md:pl-[260px] md:[--page-left:260px]"}`}>
+      <Sidebar {...sidebar} brand={brand} projects={projects} section={project ? null : section} openProject={open}
+        go={go} show={show} create={create} onSignOut={onSignOut} />
 
       <main className="flex min-w-0 flex-1 flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0 print:pb-0">{content()}</main>
 
       {/* Phones: a bottom tab bar, as in the iPhone app. */}
       <nav aria-label="Sections" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-hairline bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden print:hidden">
         {tabs.map((t) => (
-          <button key={t.section} type="button" aria-current={section === t.section ? "page" : undefined} onClick={() => go(t.section)}
-            className={`flex h-[4.5rem] flex-1 flex-col items-center justify-center gap-1 text-xs font-medium ${section === t.section ? "text-burnt-orange" : "text-ink-muted"}`}>
+          <button key={t.section} type="button" aria-current={(section === "new" ? "home" : section) === t.section ? "page" : undefined} onClick={() => go(t.section)}
+            className={`flex h-[4.5rem] flex-1 flex-col items-center justify-center gap-1 text-xs font-medium ${(section === "new" ? "home" : section) === t.section ? "text-burnt-orange" : "text-ink-muted"}`}>
             <Icon name={t.icon} size={22} />
             {t.label}
           </button>
