@@ -1,792 +1,403 @@
 # moub web
 
-**moub** is a mobile-first marketing workspace for a business of one. A small cast of AI teammates helps a founder describe their brand, build a practical brand kit, and turn approved creative briefs into poster and social-media artwork.
+**moub** is a mobile-first marketing workspace for a business of one. A small team of AI teammates learns your brand, builds a brand kit, and turns approved briefs into posters, social posts, campaign plans and short videos.
 
-This repository is the web port of the native moub app. It is intentionally a prototype: user projects, chats, brand data, and learned preferences are stored locally in the browser rather than in a hosted database.
-
-> **Project deadline:** hackathon round two, 2 December 2026. The required production smoke test is `docker compose up`.
-
-## Table of contents
-
-- [What moub does](#what-moub-does)
-- [Feature tour](#feature-tour)
-- [Prototype learning memory](#prototype-learning-memory)
-- [Privacy and data storage](#privacy-and-data-storage)
-- [Tech stack](#tech-stack)
-- [Architecture](#architecture)
-- [API routes](#api-routes)
-- [Environment variables](#environment-variables)
-- [Quick start with Docker](#quick-start-with-docker)
-- [Local development](#local-development)
-- [Auth0 email-code setup](#auth0-email-code-setup)
-- [AI provider setup](#ai-provider-setup)
-- [Testing and verification](#testing-and-verification)
-- [Project structure](#project-structure)
-- [Design and implementation rules](#design-and-implementation-rules)
-- [Troubleshooting](#troubleshooting)
-- [Roadmap and current limits](#roadmap-and-current-limits)
-
-## What moub does
-
-moub compresses the first useful part of a marketing team into one guided product:
-
-1. **Learn the business** through typed answers or a short spoken description.
-2. **Shape the brand** with voice, color, typography, logo, and tagline decisions.
-3. **Create marketing assets** through a chat with Wispr, the lead brand director.
-4. **Remember explicit preferences and corrections** so later conversations and image prompts are shaped by what the user has already taught the system.
-5. **Keep control with the user**: plans must be approved before generation, image edits are revision-based, and memory can be inspected or forgotten.
-
-The lead agent is **Wispr**. The wider team is:
-
-| Agent | Role | Current availability |
-| --- | --- | --- |
-| Wispr | Brand Director and lead | Available |
-| Milo | Campaign Strategist | Available: multi-post campaign plans that spawn Iris creatives |
-| Iris | Visual Designer | Available for poster and social creatives |
-| Rhea | Video Producer | Available: scripted 8-second videos through Veo |
-| Nora | SEO Analyst | Introduced; SEO workflow planned |
-| Axel | Ads Specialist | Introduced; ad workflow planned |
-
-## Feature tour
-
-### 1. Sign-in and prototype access
-
-- Uses an email-first sign-in screen that matches the native app's visual language.
-- When Auth0 is configured, sign-in uses a six-digit passwordless email code.
-- When Auth0 is not configured, the app can run in prototype mode: an email address is accepted locally and no code is sent or checked.
-- After sign-in, people are warned that prototype data lives only in the browser and that signing out clears it.
-
-### 2. Guided onboarding
-
-The onboarding flow introduces Wispr, offers talking as the main way in (typing is the alternative), then gathers the minimum useful brand facts:
-
-- Brand or business name
-- Type of brand: product, service, personal, place, community, or undecided
-- What the brand offers
-- Intended audience
-- Geographic or online reach
-- Why people choose it
-- Preferred communication voice
-
-Questions adapt to the brand type. For example, services and places are asked about reach, while an undecided user is not forced into premature positioning.
-
-### 3. Typed and spoken brand intake
-
-Brand descriptions can be entered by typing or by recording short speech in Malayalam, English, or mixed language.
-
-The speech path is:
-
-1. Browser records one short utterance as 16 kHz mono WAV.
-2. `/api/transcribe` sends it to Sarvam, which detects the language and returns English text.
-3. `/api/intake` asks the language model to extract only stated facts.
-4. Extraction returns structured fields plus short evidence quotes.
-5. Unsupported or missing facts remain empty; the model is instructed not to invent claims.
-
-The same extraction system can focus on one field at a time, so a short answer such as “Sunday Studio” can fill only the name field without overwriting other answers.
-
-### 4. Brand voice creation
-
-The user chooses up to two voice traits:
-
-- Friendly
-- Clear
-- Playful
-- Confident
-- Thoughtful
-- Refined
-
-moub generates a short brand introduction using only confirmed facts. The preview helps the user hear how those traits affect phrasing before the voice becomes part of the brand kit.
-
-### 5. Color palette generation and editing
-
-The palette step supports:
-
-- Three AI-generated palette directions based on the brand facts and voice
-- Palette names and short reasons for each suggestion
-- Four or five colors per palette
-- Manual hex editing and normalized color values
-- Accessible text color selection using WCAG contrast ratios
-- Conversion of hex colors into descriptive color words for image prompts
-
-Color words matter because image models can accidentally render literal hex strings as text. moub therefore describes colors as “deep blue” or “soft cream” where possible instead of pasting raw hex codes into visual prompts.
-
-### 6. Typography selection
-
-The typography system includes:
-
-- Brand font-pairing recommendations
-- A Google Fonts-backed font browser
-- Type specimens so users can evaluate fonts visually
-- Palette-aware previews
-- Font metadata served through `/api/fonts`
-
-Brand fonts are loaded from Google Fonts and do not require a separate API key.
-
-### 7. Logo generation and refinement
-
-Users can generate logo concepts in several directions:
-
-- Symbol
-- Wordmark
-- Monogram
-- Emblem
-
-Logo prompts are assembled on the server from confirmed brand facts, voice traits, and palette colors. They include strict craft rules: flat vector-style artwork, transparent background, no mockups, no watermarks, no fake awards, no extra claims, and exact spelling when text is part of the logo.
-
-The user can request refinements. A refinement keeps what the person liked and changes only the requested part.
-
-### 8. Tagline generation
-
-moub generates five distinct taglines, each with a short explanation of which fact or voice trait it draws on. The prompt explicitly avoids:
-
-- Unsupported superlatives
-- Awards or invented proof
-- Prices, guarantees, or result claims
-- Well-known slogans
-- Generic filler such as “quality you can trust”
-
-### 9. The living brand board
-
-The brand board is designed like a designer laying artifacts on a table, not a grid of form tiles:
-
-- **Specimen cover hero**: the brand name set oversized in its own display font on its primary color, with a ghost repetition bleeding off the edge like a type specimen cover. A GSAP-orchestrated entrance wipes the cover open and staggers the letters in word by word.
-- **Swatch deck**: the palette deals in like a hand of ink cards. Hovering spreads a swatch wider for inspection; tapping copies its hex with elastic feedback. Role and contrast ratio are labeled on each.
-- **Interactive type proof**: the measured type specimen (ascender, x-height, baseline, descender guides drawn from the real font) accepts your own words — type anything and watch it set on the grid.
-- **Logo placements**: light, dark, and on-brand-color placements flip live, mirroring the PDF's logo page.
-- **Voice pull-quote**: the brand's sample introduction set large in its own body face.
-
-All motion is GSAP-driven, gated on `prefers-reduced-motion`, and everything renders fully without JavaScript animation. Scroll-triggered reveals use ScrollTrigger; nothing animates until it enters the viewport.
-
-### 10. Brand board and PDF handoff
-
-The completed kit is presented as a brand board containing:
-
-- Brand name and positioning facts
-- Voice sample
-- Palette
-- Typography
-- Logo
-- Tagline
-- Suggestion rationale, where available
-
-For handoff or printing, use **Download PDF** in the app and then the browser's **Save as PDF** flow.
-
-### 11. Home workspace
-
-After onboarding, the app becomes a responsive workspace:
-
-- Mobile below 768 px, following the iPhone app structure with a bottom tab bar
-- Desktop from 768 px, following the Mac app structure with a floating sidebar
-- Tabs for creating work and reviewing saved projects
-- Settings page for API keys; Account area for memory controls, notices, and sign-out
-
-### 12. Wispr chat and plan approval
-
-The home chat is not a direct image-generation box. Wispr behaves like a brand director:
-
-- Understands what the user wants to make
-- Asks at most one focused question when essential information is missing
-- Offers tap-to-answer suggestions when useful
-- Builds a complete creative brief
-- Shows a plan card before anything is generated
-- Never spends image-generation quota until the user presses Generate
-
-The plan includes:
-
-- Project name
-- Full creative brief
-- Output type: poster or social creative
-- Canvas preset
-- Number of variations, from one to four
-
-Poster presets include A4, 18×24, 9×16, 4×5, square, landscape, and banner formats. Social presets include portrait, square, 3×4, story, wide, and 16×9 formats.
-
-### 13. Iris image generation and revision
-
-After approval, Iris generates poster or social images through the server-side OpenRouter image route.
-
-Generated projects support:
-
-- Multiple variations
-- Revision instructions in plain language
-- Reference-aware image editing where supported by the image model
-- Downloading or reviewing completed images
-- Keeping projects in browser-local storage
-
-Revisions are important to the memory system: if the user says an image is too crowded, too dark, too playful, or otherwise not right, that feedback can become a learned correction.
-
-### 14. Milo's campaign plans
-
-Asking for a campaign (or choosing the idea chip) makes Wispr propose a campaign plan. Approving it starts Milo's pipeline:
-
-1. `/api/campaign` asks the model for a structured plan: a summary plus 2–4 posts, each with a day, channel, title, visual brief, and publication-ready caption.
-2. Malformed plans are validated away and retried once; posts with impossible days or unknown channels fall back to safe values.
-3. The campaign project shows the arc as a calendar. Each post has a **Make this creative** button.
-4. Making a post spawns a child Iris project — brief and caption prefilled — that generates like any other creative. Pipelines compose: Milo plans, Iris draws.
-
-Milo reads copy-scoped memory, so lessons about tone and wording shape campaigns while visual lessons stay with Iris.
-
-### 15. Rhea's short videos
-
-Asking for a video makes Wispr propose a video plan. Approving it starts Rhea's two-phase pipeline:
-
-1. **Script**: `/api/video` first asks the chat model for a storyboard — title, duration, voiceover, 3–5 timed frames, and one visual look tying them together.
-2. **Production**: the storyboard becomes one continuous prompt for Veo 3 Fast (the stable GA model in the Gemini API), which renders an 8-second 720p video with native audio, in vertical or landscape orientation.
-
-Video generation is a long-running operation: the server starts it, polls every few seconds, downloads the MP4, and the browser stores it in IndexedDB like any other artifact. The project view shows the playable video, Rhea's script, and a download button.
-
-Videos need a Google Gemini API key in addition to OpenRouter. It can be entered in the app like the other keys. Each video costs about $1.20 of the key holder's quota (8 seconds at $0.15/second), and nothing is spent until the person approves the plan.
-
-### 16. Manual plan correction
-
-The user can edit an approved or proposed plan directly. moub compares the plan before and after the edit:
-
-- Output, preset, or quantity changes are captured as practical preferences
-- Brief edits are treated as direct corrections because they usually express what Wispr misunderstood
-
-This gives the prototype useful learning signals without requiring another paid model call.
-
-## Prototype learning memory
-
-The memory feature is a deliberately small, inspectable prototype. It does **not** train a model, fine-tune a provider, or send memory to a hosted database. It is browser-local context engineering.
-
-### What is captured
-
-A memory lesson may be created from:
-
-- Explicit user statements such as “remember that…”, “I prefer…”, or “avoid…”
-- Chat instructions phrased as durable preferences
-- Revision feedback on generated images
-- Manual corrections to a proposed plan
-- Approved plans, as lightweight examples of work the user accepted
-
-Lessons are categorized as either:
-
-- **Preference** — how the user generally likes work done
-- **Correction** — something the system got wrong and should avoid repeating
-
-Lessons can also carry a **scope**. Revision feedback is visual-scoped and reaches Iris and Rhea; copy lessons reach Milo; unscoped lessons reach everyone. Tone no longer leaks into image prompts and visual feedback no longer leaks into campaign copy.
-
-### What is not captured
-
-The system is designed not to treat every message as a durable preference. It avoids storing:
-
-- Ordinary one-off creative requests
-- Brand facts already represented in the brand kit
-- Secrets or API keys
-- Whole chat transcripts
-- Sensitive account credentials
-
-Memory capture is heuristic and conservative. If a message does not look like a preference, correction, or approval signal, it is not remembered.
-
-### How memory is stored
-
-Memory is merged into a bounded list rather than growing forever:
-
-- Duplicate or near-duplicate lessons are merged
-- Corrections are placed ahead of ordinary preferences when building context
-- The stored list is capped so old browser storage cannot grow without bound
-- The prompt context is clipped again before being sent to a model
-
-The memory object is stored in the browser's IndexedDB workspace record under the current local user. It is part of the same browser-local workspace as the brand, chat, and projects.
-
-### How memory is used
-
-For chat:
-
-- The workspace sends a compact memory summary to `/api/chat`.
-- Wispr is instructed to use the lessons quietly as preferences and corrections.
-- A direct instruction in the current conversation wins over older memory.
-
-For image generation:
-
-- The workspace sends only visual preferences and corrections relevant to the creative process.
-- Past project-specific details are intentionally not mixed into a new image prompt.
-- The current creative brief wins if it conflicts with memory.
-
-### How users control memory
-
-The Account section exposes **Learning memory** controls where users can:
-
-- Review what the system has learned
-- Forget an individual lesson
-- Forget all learned lessons
-
-Signing out or resetting the browser-local workspace clears the memory along with the rest of the local prototype data.
-
-### Why this design
-
-This first version is intentionally deterministic and inspectable. It avoids an extra paid “memory extraction” model call and makes behavior easy to test during the hackathon. A production system could replace the heuristics with a policy-driven memory service, stronger retention rules, and server-side per-user storage.
-
-## Privacy and data storage
-
-### Browser-local application data
-
-The following prototype data is saved in the browser:
-
-- Brand profile and brand kit
-- Onboarding progress
-- Workspace chat
-- Creative projects and generated image references
-- Prototype learning memory
-
-Clearing browser site data removes it. Signing out in prototype mode also clears the browser-local workspace.
-
-### API keys
-
-AI provider keys can be entered on the **Settings** page or supplied through `.env`.
-
-Keys entered in Settings:
-
-- Are checked with the provider, then saved in the browser's local storage
-- Are sent to moub's server routes only with the requests that need them
-- Are never stored or logged by the server
-- Take precedence over `.env` values
-- Are removed on sign-out
-
-Local storage can be read by any script running on the page, so use keys with spending limits. Keys from `.env` never reach the browser; Settings shows only their last four characters.
-
-### Server request protections
-
-Paid or provider-backed routes share a guard that:
-
-- Requires the expected content type
-- Rejects cross-site fetches
-- Requires an Auth0 session when Auth0 is configured
-- Clips and validates browser-supplied input
-- Returns user-safe error messages without exposing provider responses or keys
-
-### Important prototype boundary
-
-This repository does not currently provide multi-user cloud data synchronization. There is no application database for brand data. If the same person opens the app in another browser or on another machine, they start with a fresh local workspace.
-
-## Tech stack
-
-- **Framework:** Next.js 16 App Router
-- **Language:** TypeScript
-- **Runtime:** Node.js 24 in Docker
-- **UI:** React, mobile-first CSS, dark-only design tokens, GSAP for orchestrated motion
-- **Storage:** Browser IndexedDB for prototype application data
-- **Authentication:** Auth0 passwordless email when configured; local prototype sign-in otherwise
-- **LLM provider:** OpenRouter
-- **Speech-to-text:** Sarvam
-- **Image generation:** OpenRouter image models
-- **Fonts:** Google Fonts for brand fonts; local Sinteca files for the product UI
-- **Tests:** Node's built-in test runner with TypeScript compilation
-- **Deployment target:** Self-contained Docker Compose deployment
-
-## Architecture
-
-```mermaid
-flowchart TD
-    Browser[Browser workspace] -->|JSON / audio| API[Next.js server routes]
-    Browser -->|IndexedDB| Local[(Browser-local brand, chat, projects, memory)]
-    API --> Guard[Request guard and input validation]
-    Guard --> OpenRouter[OpenRouter chat and image models]
-    Guard --> Sarvam[Sarvam speech-to-text]
-    Browser -->|Own keys, per request| API
-    Auth0[Auth0 passwordless email] -. configured .-> API
-```
-
-### Main layers
-
-| Layer | Responsibility |
-| --- | --- |
-| `src/components` | Client UI, onboarding, workspace, account controls, browser persistence |
-| `src/app` | App Router pages, global styles, server actions, route handlers |
-| `src/lib` | Pure domain logic shared by client and server |
-| `src/lib/server` | Server-only provider access, prompts, key storage, request guard |
-| `public` | Static public assets |
-| `Dockerfile` / `docker-compose.yml` | Reproducible production container |
-
-### Browser/server boundary
-
-The browser can ask the server to run AI work, but it never receives provider keys. Shared pure modules such as brand types, memory rules, palette utilities, and prompt preparation live outside server-only modules so they can be tested and reused safely.
-
-## API routes
-
-| Route | Purpose | Provider |
-| --- | --- | --- |
-| `POST /api/intake` | Extract brand facts from typed or transcribed text | OpenRouter |
-| `POST /api/transcribe` | Turn one short Malayalam or English WAV utterance into English text | Sarvam |
-| `POST /api/suggest` | Generate voice preview, palettes, or taglines | OpenRouter |
-| `POST /api/fonts` | Return or support brand-font selection data | Google Fonts/local logic |
-| `POST /api/logo` | Generate or refine logo concepts | OpenRouter images |
-| `POST /api/chat` | Wispr chat, tool use, plan creation and revision | OpenRouter |
-| `POST /api/creative` | Generate poster/social variations and revisions | OpenRouter images |
-| `POST /api/campaign` | Milo's structured multi-post campaign plans | OpenRouter |
-| `POST /api/video` | Rhea's scripts plus Veo video production | OpenRouter + Gemini |
-| `POST /api/keys` | Check a provider key before the browser saves it | OpenRouter/Sarvam/Gemini |
-
-Route implementations live under `src/app/api/*/route.ts`.
-
-## Environment variables
-
-Copy `.env.example` to `.env` and fill in only what you need. These variables are server-side; none should be prefixed with `NEXT_PUBLIC_`.
-
-| Variable | Required? | Purpose |
-| --- | --- | --- |
-| `AUTH0_DOMAIN` | Optional | Auth0 tenant domain for passwordless email sign-in |
-| `AUTH0_CLIENT_ID` | Optional | Auth0 Regular Web Application client ID |
-| `AUTH0_CLIENT_SECRET` | Optional | Auth0 Regular Web Application client secret |
-| `AUTH0_SECRET` | Optional | Session encryption secret; generate with `openssl rand -hex 32` |
-| `APP_BASE_URL` | Optional | Override when the app is not at `http://localhost:3000` |
-| `OPENROUTER_API_KEY` | Optional but needed for AI | Chat, extraction, logo, palette, tagline, and image generation |
-| `SARVAM_API_KEY` | Optional but needed for voice | Malayalam/English speech transcription |
-| `GEMINI_API_KEY` | Optional but needed for video | Rhea's Veo video generation |
-
-The app starts without these values. AI features then ask the user to add keys inside the app.
-
-## Quick start with Docker
-
-### 1. Clone
+This repository is the web version of the native moub app, built for hackathon round two (deadline 2 December 2026). It is a **prototype**: your brand, chats, projects and keys are stored in your browser, not in a database.
 
 ```bash
 git clone https://github.com/zidduhhere/moub-web.git
 cd moub-web
-```
-
-### 2. Configure optional environment
-
-```bash
-cp .env.example .env
-```
-
-You can leave the values blank and add AI keys inside the running app.
-
-### 3. Build and run
-
-```bash
 docker compose up --build
 ```
 
-Open <http://localhost:3000>.
+Open <http://localhost:3000>. No keys are needed to start; AI features switch on once you add them.
 
-For subsequent runs after dependencies have not changed:
+## Contents
 
-```bash
-docker compose up
+- [Quick start](#quick-start)
+- [What you can do](#what-you-can-do)
+- [The team](#the-team)
+- [Screens and addresses](#screens-and-addresses)
+- [Architecture](#architecture)
+- [API reference](#api-reference)
+- [Keys, privacy and data](#keys-privacy-and-data)
+- [Configuration](#configuration)
+- [Docker](#docker)
+- [Local development](#local-development)
+- [Project structure](#project-structure)
+- [Design rules](#design-rules)
+- [Troubleshooting](#troubleshooting)
+- [Limits](#limits)
+- [Licences and credits](#licences-and-credits)
+
+## Quick start
+
+1. **Start the app** with the commands above.
+2. **Sign in.** Without Auth0 configured, enter any email address. No code is sent or checked.
+3. **Add keys.** Open **Settings** and paste an [OpenRouter](https://openrouter.ai/keys) key. Add [Sarvam](https://dashboard.sarvam.ai) for voice and [Google Gemini](https://aistudio.google.com/apikey) for AI video. You can also do this during setup.
+4. **Set up your brand.** Talk with Wispr, or type your answers.
+5. **Create.** Describe what you want on the home screen, check the plan, press **Generate**.
+
+| Key | Needed for | Without it |
+| --- | --- | --- |
+| OpenRouter | Chat, brand design, images, campaigns, video scripts | No AI features |
+| Sarvam | Speaking to moub, video voiceover | Type instead; videos are silent |
+| Gemini | Rhea's AI video | Videos are made with Remotion in the browser |
+
+## What you can do
+
+### Set up a brand
+
+- **Talk or type.** Speak in Malayalam, English or a mix. Speech comes back as English text, and moub extracts only the facts you stated, with a short quote as evidence. It asks about anything missing.
+- **Design it.** Choose up to two voice traits, then pick colors, fonts (any Google Font), a logo and a tagline.
+- **Brand board.** See the whole kit together and save it as a PDF through your browser's print dialog.
+
+### Create with Wispr
+
+Wispr asks short questions when something important is missing, then shows a **plan card**. Nothing is generated until you press **Generate**.
+
+- The chat box has one main button: a **microphone** that turns into **Send** once you type.
+- Pick an **aspect ratio** and **number of variations** in the chat box or on the plan card.
+- Type `/` followed by a style name (for example `/minimal`) to add art direction.
+- Attach up to three photos.
+- **New creation** in the sidebar starts a clean chat; finished work stays in Projects.
+
+| Output | Made by | Sizes |
+| --- | --- | --- |
+| Poster | Iris | A4, 18 × 24 in, 9:16, 4:5, 1:1, 16:9, 21:9 |
+| Social creative | Iris | 4:5, 1:1, 3:4, 9:16, 1.91:1, 16:9 |
+| Campaign plan | Milo | 2–4 posts |
+| Video | Rhea | 9:16 or 16:9 |
+
+### Edit pictures
+
+Open a poster or social project and choose **Edit photo**.
+
+| Tool | Does |
+| --- | --- |
+| Crop | Preset ratios, zoom, drag to position, rotate, flip |
+| Adjust | Brightness and contrast |
+| Colors | Saturation, hue, warmth, color tint with adjustable strength |
+| Text | Draggable text in your brand fonts and any color |
+| Logo | Place and resize your brand logo |
+
+Editing runs in the browser and costs nothing. **Save** adds a new version and keeps the original. The **Ask Iris** box requests an AI change, which uses one image from your account.
+
+### Campaigns
+
+Milo returns a summary and a set of posts, each with a day, channel, visual brief and caption. **Make this creative** turns a post into its own Iris project. Check captions before publishing: the model can add claims you didn't give it.
+
+### Video
+
+**With a Gemini key**, Rhea writes a storyboard and Gemini Omni renders a short video.
+
+**Without Gemini, or if it fails**, moub says so and uses Remotion: Rhea writes the scenes, your browser renders them, and a Sarvam voiceover is added when that key is set. You can edit the result in Video studio.
+
+### Video studio
+
+Open **Video studio** to build a video yourself, with no AI video cost.
+
+1. Start a **Bold** (large words on your brand color) or **Photo** (full-screen pictures) video.
+2. Edit up to 6 scenes: headline, supporting line, picture and length (up to 20 seconds each).
+3. Choose vertical or landscape, colors, and whether to show the logo.
+4. Optionally add a **Sarvam voiceover** in English or Malayalam (Priya, Ritu, Shubh or Aditya). Scenes lengthen to fit. Text is read as written, not translated.
+5. Preview, then **Export video**. Download the file; a copy is saved to Projects.
+
+Drafts save automatically. Browser rendering needs WebCodecs: Remotion lists Chrome 94+, Firefox 130+ and Safari 26+. moub has been tested in Chrome only.
+
+### Projects
+
+Search, filter by status and sort. The home screen shows your three most recent as compact cards. Revisions and edits are kept as versions.
+
+### Learning memory
+
+moub notes explicit preferences ("remember that…", "avoid…"), revision requests, plan edits and approvals. Visual lessons guide Iris and Rhea; copy lessons guide Milo. This is rule-based context, **not** model training. Review or delete lessons under **Account → Learning memory**.
+
+## The team
+
+| Agent | Role | On the web |
+| --- | --- | --- |
+| Wispr | Brand director and lead | Available |
+| Milo | Campaign strategist | Available |
+| Iris | Visual designer | Available |
+| Rhea | Video producer | Available |
+| Nora | SEO analyst | Not built |
+| Axel | Ads specialist | Not built |
+
+## Screens and addresses
+
+Every screen has its own address, so reload and the browser's back button work.
+
+| Screen | Address |
+| --- | --- |
+| Home, new creation | `/`, `/new` |
+| Brand kit, Settings, Account | `/brand-kit`, `/settings`, `/account` |
+| Projects | `/projects`, `/projects/{poster,social,campaign,video}` |
+| One project, photo editor | `/project/{id}`, `/project/{id}/edit` |
+| Video studio, one video | `/studio`, `/studio/{id}` |
+| Team pages | `/team/{milo,nora,axel}` |
+| Onboarding | `/onboarding/{step}` |
+
+Wide screens have a docked sidebar that collapses to icons, with foldable groups. Phones have a bottom tab bar.
+
+A project or video address works only in the browser that holds that data.
+
+## Architecture
+
+One conversational agent (Wispr) sits in front of fixed specialist pipelines. The browser holds the app's state; the server passes requests to AI providers and stores nothing about you.
+
+```mermaid
+flowchart TD
+    subgraph Browser
+      UI[React app] --> Local[(IndexedDB and localStorage)]
+      UI --> Editor[Photo editor on canvas]
+      UI --> Remotion[Remotion preview and rendering]
+    end
+    UI -->|JSON or WAV, plus own keys| API[Next.js route handlers]
+    API --> Guard[Request guard and input limits]
+    Guard --> OR[OpenRouter: chat and images]
+    Guard --> SV[Sarvam: speech to text and text to speech]
+    Guard --> GM[Gemini: video]
+    Auth0[Auth0, optional] -.-> API
 ```
 
-### 4. Stop or reset
+### How a creation flows
 
-Stop containers:
+1. The browser sends the chat history to `/api/chat`. The model may call one of two tools: `ask` or `create`.
+2. `create` renders a plan card. It never generates anything.
+3. **Generate** creates a project and runs the pipeline for its output:
+
+| Pipeline | Steps |
+| --- | --- |
+| Poster, social | `/api/creative` once per variation (it builds the prompt) → save each image |
+| Campaign | `/api/campaign` → validated JSON plan → posts become Iris projects |
+| Video | `/api/video` → script → Gemini video |
+| Video fallback | `/api/video` (script only) → `/api/speak` per scene → Remotion render in the browser |
+
+Model replies are checked before they reach the app (`parseCampaign`, `parseScript`, `parseExtraction`, `applyReply`). Saved workspace data is checked again when loaded (`normalizeWorkspaceData`).
+
+### Rendering in the browser
+
+- **Photo editor:** the preview and the saved file come from the same `render` function. Color changes are computed per pixel because Safari lacks canvas filters.
+- **Remotion:** `ReelVideo` draws each frame from the video's data. The player previews it; `renderMediaOnWeb` encodes MP4 (H.264/AAC), or WebM (VP8/Opus) if MP4 isn't available. Compositions must stick to CSS the web renderer supports: no filters on Safari, no line clamping, no mixed z-index.
+
+### Models
+
+| Task | Model |
+| --- | --- |
+| Chat and writing | `google/gemini-3.8-flash` (OpenRouter) |
+| Palette suggestions | `google/gemini-2.5-flash-lite` (OpenRouter) |
+| Images | `openai/gpt-image-2.5-sunburst`, then `openai/gpt-image-2.5-flare` (OpenRouter) |
+| Speech to English text | Sarvam `saaras:v4`, translate mode |
+| Voiceover | Sarvam `bulbul:v3` |
+| Video | `gemini-omni-1.2-flash` (Gemini API) |
+
+Model ids change and get retired. They are set in `src/lib/server/ai.ts` and `src/lib/server/video.ts`.
+
+### Stack
+
+Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, GSAP, Remotion 4, Node 24 in Docker. Tests use Node's built-in runner.
+
+## API reference
+
+The `POST` routes share a guard (`guarded` in `src/lib/server/ai.ts`) that:
+
+- requires `Content-Type: application/json` (`audio/wav` for transcription),
+- rejects cross-site requests,
+- requires a session when Auth0 is configured,
+- limits input sizes and returns safe messages as `{ "error": "..." }`.
+
+The app sends keys as `x-moub-openrouter-key`, `x-moub-sarvam-key` and `x-moub-gemini-key`, each only to the routes that use it. If a header is absent, the server's `.env` value is used.
+
+| Route | Request | Response | Keys |
+| --- | --- | --- | --- |
+| `POST /api/chat` | `{ history, brand, photos, choices, plan, memory }` | `{ message }` (text and tool calls) | OpenRouter |
+| `POST /api/intake` | `{ text, focus? }` | `{ extraction }` | OpenRouter |
+| `POST /api/suggest` | `{ kind: "voicePreview" \| "palettes" \| "taglines", brand, avoid? }` | `{ text }`, `{ palettes }` or `{ taglines }` | OpenRouter |
+| `POST /api/logo` | `{ brand, style, direction?, refine? }` | `{ images }` (base64 PNGs) | OpenRouter |
+| `POST /api/creative` | `{ brand, brief, output, presetId, variant, logo?, photos?, previous?, change?, shape?, memory? }` | `{ image }` | OpenRouter |
+| `POST /api/campaign` | `{ brand, brief, posts, memory? }` | `{ plan }` | OpenRouter |
+| `POST /api/video` | `{ brand, brief, presetId, memory?, scriptOnly? }` | `{ script, video }`, or `{ script }` | OpenRouter, Gemini |
+| `POST /api/transcribe` | 16 kHz mono WAV, up to 30 seconds | `{ transcript }` in English | Sarvam |
+| `POST /api/speak` | `{ text, language: "en-IN" \| "ml-IN", speaker }` | `{ audio, seconds }` (base64 WAV) | Sarvam |
+| `POST /api/keys` | `{ openrouter?, sarvam?, gemini? }` | `{ accepted: true }` | Checks the keys sent |
+| `GET /api/fonts` | none | `{ families, full }` | None |
+
+Example:
 
 ```bash
-docker compose down
+curl -X POST http://localhost:3000/api/speak \
+  -H 'Content-Type: application/json' \
+  -H "x-moub-sarvam-key: $SARVAM_API_KEY" \
+  -d '{"text":"Come and see us.","language":"en-IN","speaker":"priya"}'
 ```
 
-Stop containers **and delete their volume**:
+Common statuses: `400` invalid input or rejected key, `401` sign-in required, `403` cross-site, `413` too large, `415` wrong content type, `429` quota, `502` provider failure, `503` key missing.
 
-```bash
-docker compose down -v
-```
+## Keys, privacy and data
 
-Browser-local brand, project, chat, and memory data must be cleared separately from the browser or through the app's sign-out/reset behavior.
+### Keys
+
+Keys entered in **Settings** are checked with the provider, then saved in the browser's local storage. They go to moub's server only with requests that need them, and the server does not store or log them. They are removed on sign-out.
+
+Local storage can be read by any script running on the page, so **use keys with spending limits**. Keys from `.env` never reach the browser; Settings shows only their last four characters.
+
+The compose file binds ports to `127.0.0.1` only, because anyone who can reach the app can spend credits from `.env` keys. Don't expose it publicly without sign-in configured.
+
+### Where data lives
+
+| Data | Location |
+| --- | --- |
+| Projects, chat, learning memory | IndexedDB `moub`, key `{user}/workspace` |
+| Images, videos, attached photos | IndexedDB `{user}/image/…`, `{user}/photos/…` |
+| Studio videos (scenes, pictures, audio) | IndexedDB `{user}/reels` |
+| Brand and onboarding progress | localStorage `moub.onboarding.v1:{user}` |
+| Keys, sidebar layout, prototype email | localStorage `moub.*` |
+
+Clearing site data, signing out, or switching browser or port gives a fresh workspace. There is no sync.
+
+### What leaves the browser
+
+Briefs, brand facts, attached photos and images being revised go to OpenRouter; recordings and narration text to Sarvam; video prompts to Google. Remotion's renderer sends usage data (including the site's origin and your IP address) to Remotion. Fonts load from Google Fonts.
+
+## Configuration
+
+Optional. Copy `.env.example` to `.env`. Never prefix these with `NEXT_PUBLIC_`.
+
+| Variable | Purpose |
+| --- | --- |
+| `OPENROUTER_API_KEY` | Chat, writing and images |
+| `SARVAM_API_KEY` | Speech and voiceover |
+| `GEMINI_API_KEY` | AI video |
+| `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` | Email-code sign-in |
+| `AUTH0_SECRET` | Session encryption: `openssl rand -hex 32` |
+| `APP_BASE_URL` | If not served at `http://localhost:3000` |
+| `PORT`, `DEV_PORT` | Host ports (3000 and 3001) |
+
+Restart the containers after changing `.env`.
+
+### Auth0 email codes (optional)
+
+Sign-in with Auth0 is written but has not been set up or tested for this project.
+
+1. Create a **Regular Web Application** (a native app client ID won't work).
+2. Enable the **Passwordless OTP** grant type.
+3. Under **Authentication → Passwordless**, enable **Email** for the application.
+4. Add `http://localhost:3000/auth/callback` to Allowed Callback URLs and `http://localhost:3000` to Allowed Logout URLs.
+5. Fill the four `AUTH0_*` variables and restart.
+
+## Docker
+
+| Goal | Command | Port |
+| --- | --- | --- |
+| Run the app | `docker compose up` | 3000 |
+| Rebuild and run | `docker compose up --build` | 3000 |
+| Rebuild automatically on changes | `docker compose up --build --watch` | 3000 |
+| Hot reload for development | `docker compose --profile dev watch web-dev` | 3001 |
+| Stop | `docker compose down` | |
+| Stop and delete the volume | `docker compose down -v` | |
+
+The production image is a multi-stage Node 24 Alpine build running Next's standalone server as a non-root user. Under `--watch`, each change rebuilds the image and replaces the container, so **reload open tabs**: they keep the old version until you do. The `moub-data` volume dates from earlier server-side key storage and is no longer used.
 
 ## Local development
 
-### Prerequisites
-
-- Node.js 24 or a compatible current LTS
-- npm
-- Docker, if you want to verify the required hackathon deployment path
-
-### Install
+Requires Node.js 24.
 
 ```bash
 npm install
-```
-
-### Run the dev server
-
-```bash
-npm run dev
-```
-
-Open <http://localhost:3000>.
-
-### Develop in Docker with watch
-
-The production path remains `docker compose up`. For a hot-reloading development container instead:
-
-```bash
-docker compose --profile dev watch web-dev
-```
-
-Open <http://localhost:3001>. Changes in `src/` and `public/` sync into the container; dependency, TypeScript, Next config, or Dockerfile changes rebuild the dev image. Stop with Ctrl+C, then:
-
-```bash
-docker compose --profile dev stop web-dev
-```
-
-### Useful commands
-
-```bash
-npm test          # Run unit tests
-npm run lint      # Run ESLint
-npm run build     # Create the production build
-docker compose up --build  # Verify the deployment path
-```
-
-## Auth0 email-code setup
-
-Auth0 is optional for the prototype. When configured, it replaces prototype entry with passwordless email codes.
-
-1. Create an Auth0 application of type **Regular Web Application**.
-2. Under **Settings → Advanced → Grant Types**, enable **Passwordless OTP**.
-3. Under **Authentication → Passwordless**, enable **Email** and turn it on for this application.
-4. Add `http://localhost:3000` to **Allowed Logout URLs**.
-5. Add `http://localhost:3000/auth/callback` to **Allowed Callback URLs**.
-6. Put the domain, client ID, and client secret in `.env`.
-7. Generate `AUTH0_SECRET`:
-
-```bash
-openssl rand -hex 32
-```
-
-8. Restart the app.
-
-A native-app Auth0 client ID is not suitable for this web application.
-
-## AI provider setup
-
-### OpenRouter
-
-OpenRouter powers:
-
-- Brand intake extraction
-- Voice previews
-- Palette suggestions
-- Taglines
-- Logo prompt generation and images
-- Wispr chat
-- Poster and social image generation
-
-Add `OPENROUTER_API_KEY` in `.env` or enter it on the **Settings** page.
-
-### Sarvam
-
-Sarvam powers spoken intake transcription for Malayalam and English.
-
-Add `SARVAM_API_KEY` in `.env` or enter it on the **Settings** page. Voice transcription also needs OpenRouter configured because the transcript is interpreted into structured brand facts.
-
-## Testing and verification
-
-Current verification commands:
-
-```bash
-npm test
+npm run dev      # http://localhost:3000
+npm test         # unit tests
 npm run lint
 npm run build
 ```
 
-The test suite covers core pure logic, including:
+Read `AGENTS.md` before changing Next.js code: this version differs from older ones, and its guides are in `node_modules/next/dist/docs/`.
 
-- Onboarding progression and answer handling
-- Creative prompt construction and validation
-- Memory capture, merging, ordering, bounding, and forgetting
+### Tests
 
-Before sharing a build, also run:
+Unit tests cover the pure logic in `src/lib`: onboarding, routes, creative prompts, memory, keys, pipelines, saved-workspace validation, photo editor math, video scenes and voiceover timing. There is no committed browser test suite.
 
-```bash
-docker compose up --build
-```
+Before sharing a build, run `docker compose up --build` and walk through:
 
-Then manually verify the main golden path:
-
-1. Enter the app in prototype mode or through Auth0.
-2. Complete onboarding.
-3. Create a brand kit.
-4. Save or enter AI keys.
-5. Ask Wispr for a poster.
-6. Edit or approve the plan.
-7. Generate and revise an image.
-8. Add or trigger a memorable preference.
-9. Confirm it appears in Account → Learning memory.
-10. Forget it and confirm it disappears.
+1. Sign in, set up a brand, save keys.
+2. Ask for a poster, change the ratio, generate, then edit the photo.
+3. Plan a campaign and make one post.
+4. Ask for a video without a Gemini key; edit it in Video studio and export.
+5. Reload on a project page, then use back and forward.
 
 ## Project structure
 
 ```text
-.
-├── Dockerfile
-├── docker-compose.yml
-├── package.json
-├── public/
-├── src/
-│   ├── app/
-│   │   ├── api/
-│   │   │   ├── chat/route.ts
-│   │   │   ├── creative/route.ts
-│   │   │   ├── fonts/route.ts
-│   │   │   ├── intake/route.ts
-│   │   │   ├── keys/route.ts
-│   │   │   ├── logo/route.ts
-│   │   │   ├── suggest/route.ts
-│   │   │   └── transcribe/route.ts
-│   │   ├── fonts/
-│   │   ├── globals.css
-│   │   ├── layout.tsx
-│   │   └── page.tsx
-│   ├── components/
-│   │   ├── onboarding.tsx
-│   │   ├── brand-kit.tsx
-│   │   ├── workspace.tsx
-│   │   ├── workspace-store.ts
-│   │   └── …
-│   └── lib/
-│       ├── brand.ts
-│       ├── creative.ts
-│       ├── memory.ts
-│       ├── onboarding.ts
-│       ├── server/
-│       └── …
-├── AGENTS.md
-└── CLAUDE.md
+src/
+├── app/
+│   ├── [[...slug]]/page.tsx   the app, for every address
+│   ├── api/*/route.ts         server routes
+│   └── globals.css            design tokens
+├── components/                client UI
+│   ├── onboarding.tsx, voice-intake.tsx, design-steps.tsx, brand-kit.tsx
+│   ├── workspace.tsx, sidebar.tsx, home.tsx, plan-card.tsx
+│   ├── workspace-store.ts     projects, chat and generation jobs
+│   ├── projects.tsx, project-card.tsx
+│   ├── photo-editor.tsx, editor-canvas.ts
+│   ├── video-studio.tsx, reel-video.tsx, reel-export.ts, narrate.ts
+│   └── settings.tsx, keys.tsx, key-store.ts
+├── lib/                       logic shared by browser and server, with tests
+│   └── server/                prompts, providers, key reading
+└── proxy.ts                   Auth0 session handling
+public/logos/                  provider logos
+Dockerfile, docker-compose.yml
 ```
 
-## Design and implementation rules
+Where to change things:
 
-These rules are part of the product's identity and should not be removed casually:
+| To change | Edit |
+| --- | --- |
+| Agent instructions and tools | `src/lib/server/skills.ts` |
+| Output types and sizes | `src/lib/creative.ts` |
+| A new address | `src/lib/routes.ts` |
+| A video style | `src/lib/reel.ts` and `src/components/reel-video.tsx` |
+| Voices and languages | `src/lib/voice.ts` |
 
-- “moub” is always lowercase.
-- The product is dark-only.
-- Colors come from design tokens in `src/app/globals.css`.
-- The UI is mobile-first.
-- Motion must respect `prefers-reduced-motion`.
-- Text fields use the neutral grey `.field` treatment.
-- The sign-in email field is the allowed exception: it floods orange with dark text once valid.
-- The lead agent is always Wispr; never expose the retired “tressa” name to users or prompts.
-- AI calls go through server routes.
-- Keys from `.env` never reach the browser; no key goes into the image or generated images.
-- The Docker build must remain self-contained.
-- Character art is not final yet; badge-based representations stand in until artwork arrives.
+## Design rules
+
+- "moub" is always lowercase. The lead agent is **Wispr**.
+- Dark only. Colors come from tokens in `src/app/globals.css`.
+- Mobile first. Gate motion on `prefers-reduced-motion`.
+- Text fields use the neutral `.field` style. The sign-in email is the one exception: it floods orange once valid.
+- AI calls go through server routes. No key goes into the Docker image.
+- Images and videos are only generated after the user presses a button.
+- The Docker build must stay self-contained, and `docker compose up` must keep working.
 
 ## Troubleshooting
 
-### The app starts but AI features say a key is missing
+| Symptom | Likely cause and fix |
+| --- | --- |
+| "Add your … key" although you added one | Keys are saved per address. A key added on port 3001 isn't on 3000. Add it again in Settings. |
+| A change you made isn't showing | Rebuild (`docker compose up --build`), then reload the tab. |
+| A key is rejected | Check it was copied fully, the account is active, and the machine can reach the provider. |
+| Voice does nothing | Add the Sarvam key, allow the microphone, and use `localhost` or HTTPS. |
+| A video was made with Remotion | There is no Gemini key, or Gemini refused the request. |
+| Video export fails | Use a recent Chrome. Keep the tab open; try fewer scenes. |
+| "Voice needs updating" | The words or voice changed. Press **Update voiceover**. |
+| Misspelled text in an image | Ask Iris to fix it, or cover it with the photo editor. |
+| Port 3000 already in use | Stop the other server, or set `PORT`. |
+| Data disappeared | Browser data was cleared, you signed out, or you're on another browser or port. |
 
-Add the key in **Settings** or put it in `.env`, then restart the container if you changed `.env`.
+Server errors are in `docker compose logs web`.
 
-### A key entered in the app is rejected
+## Limits
 
-moub makes a minimal validation request before saving. Check that:
+- Data is stored in one browser; no accounts database or sync.
+- Nora (SEO) and Axel (ads) are not built.
+- Campaigns can't be scheduled or published.
+- Gemini videos can't be revised, and the Gemini Omni path has not been tested with a real key. Remotion videos have no music.
+- The photo editor has no undo (only Reset), object removal or freehand drawing, and leaving with the browser's back button discards unsaved edits.
+- Browser rendering and the editor have been tested in Chrome only.
+- Image and text quality depend on the provider models.
 
-- The key was copied completely
-- The provider account is active
-- The key has permission for the relevant API
-- The machine can reach the provider
+## Licences and credits
 
-### Voice input does nothing
-
-Confirm that:
-
-- `SARVAM_API_KEY` is configured
-- `OPENROUTER_API_KEY` is configured
-- The browser has microphone permission
-- The recording is short and audible
-
-### Generated images contain unwanted text or misspellings
-
-Image models still make mistakes. Use revision instructions such as “remove all text except the event title” or “fix the spelling to …”. Logo prompts already include exact-spelling and no-extra-text rules, but they are not a guarantee.
-
-### Browser data disappeared
-
-Prototype data is local to the browser profile. It can be removed by sign-out, clearing site data, private browsing behavior, browser storage eviction, or using another browser/device.
-
-### Docker is stale after code changes
-
-Rebuild:
-
-```bash
-docker compose up --build
-```
-
-## How the whole system is wired
-
-The one-sentence version: moub is a **single conversational agent (Wispr) in front of deterministic specialist pipelines** (Iris, Milo, Rhea), with browser-local state, server-mediated AI access, human approval gates before any money is spent, and an inspectable learning memory feeding back into every prompt.
-
-### The five planes
-
-```text
-┌────────────────────────────────────────────────────────────┐
-│ CONVERSATION  Wispr: one LLM, two tools (ask, create)      │
-│               browser-orchestrated retry loop, ≤3 attempts │
-└──────────────┬─────────────────────────────────────────────┘
-               │ create tool → plan card → human approves
-               ▼
-┌────────────────────────────────────────────────────────────┐
-│ PIPELINES     deterministic control flow, probabilistic     │
-│  iris: brief → prompt builder → image models → versions    │
-│  milo: goal → validated JSON plan → spawns iris jobs       │
-│  rhea: brief → storyboard JSON → Veo long-op → mp4         │
-└──────────────┬─────────────────────────────────────────────┘
-               ▲
-│ MEMORY        heuristic capture (browser) → scoped context │
-│  visual──▶iris/rhea   copy──▶milo   unscoped──▶everyone    │
-└────────────────────────────────────────────────────────────┘
-┌────────────────────────────────────────────────────────────┐
-│ STATE         IndexedDB: brand, chat, projects, memory     │
-│               browser: own API keys (local storage)        │
-│               server itself: stateless                     │
-└────────────────────────────────────────────────────────────┘
-┌────────────────────────────────────────────────────────────┐
-│ PROVIDERS     OpenRouter (chat+images) · Sarvam (speech)   │
-│               Gemini/Veo (video) — server makes the calls  │
-└────────────────────────────────────────────────────────────┘
-```
-
-### The journey, end to end
-
-1. **Sign-in** — Auth0 passwordless when configured, prototype email entry otherwise. The `guarded()` wrapper on every paid route enforces a session once Auth0 exists, plus content-type and cross-site checks.
-2. **Onboarding** — typed or spoken (Sarvam → transcript). `/api/intake` extracts strictly typed brand facts with verbatim evidence quotes; invented values are dropped at the boundary. Voice, palette, typography, logo and tagline generation are single-shot structured completions, each validated before reaching state.
-3. **The brand board** — both the showcase and the data source: palette-as-words, voice traits, fonts, tagline and logo flow from it into every downstream prompt.
-4. **The workspace** — `workspace-store.ts` funnels every state change through one `change()` function that updates a ref, React state and IndexedDB together. Generation jobs run with AbortControllers: work survives navigation, and Stop actually stops.
-5. **Chat orchestration** — the browser holds conversation state; the server makes one stateless model call per turn. Tool calls execute client-side: `ask` renders chips, `create` renders or rewrites a plan card. Malformed calls go back to the model as tool errors, three attempts at most. The model learns about user actions through invisible bracketed notes in history — it never sees the UI.
-6. **The approval gate** — the `create` tool never generates anything. The plan card shows the exact cost. Hand edits diff into memory lessons. Pressing Generate is the only path to spending money: it mints a project, records the approval in memory, and dispatches to the pipeline matching the output kind.
-7. **Memory closing the loop** — deterministic capture (no paid extraction call), bounded storage, corrections ranked first, scoped delivery per pipeline, and user review/forget controls in Account. Every receiving prompt is instructed: preferences, not facts; the newest direct instruction wins.
-
-### Three discipline rules
-
-- **Deterministic control flow, probabilistic content** — no agent-to-agent chatter anywhere in the system.
-- **Validate everything the model returns at the server boundary** — `readBrand`, `parseCampaign`, `parseScript` and `parseExtraction` all drop invented data.
-- **Nothing spends money without an explicit human click** — plans are free; generation is gated.
-
-## The pipeline architecture
-
-Behind Wispr's single conversational interface, each capability is a declared pipeline rather than an autonomous agent (`src/lib/pipelines.ts`):
-
-| Pipeline | Agent persona | Kind | Memory scope |
-| --- | --- | --- | --- |
-| poster / social | Iris | image variations + revisions | visual |
-| campaign | Milo | structured plan, composes into Iris jobs | copy |
-| video | Rhea | script then Veo production | visual |
-
-The design rule: control flow is deterministic (plan → approve → generate → revise), only content is probabilistic. There is no agent-to-agent chatter — Wispr is the only conversational agent, specialists are prompt-engineering pipelines with validated structured output, and pipelines compose (Milo's posts spawn Iris jobs). Adding Nora or Axel means adding a spec and a specialist module, not rewriting the orchestrator.
-
-## Roadmap and current limits
-
-Committed for the hackathon scope:
-
-- Stage 1: Docker setup, moub look and onboarding
-- Stage 2: Typed/spoken brand description, voice, fonts, colors, logo, tagline, brand board and PDF handoff
-- Stage 3: Workspace tabs, Wispr chat, plan approval, poster/social generation, revisions and projects
-
-Extra or planned:
-
-- SEO review with Nora
-- Ad drafting with Axel
-- Longer and revisable videos; real multi-scene editing with Rhea
-- Campaign scheduling and publishing integrations
-- Real multi-user cloud persistence
-- Server-side memory policies and richer memory review
-- Final character artwork
-
-Current limits:
-
-- Prototype application data is browser-local only
-- Learning memory is heuristic, not a trained or fine-tuned model
-- Generated image quality depends on the provider model
-- Videos are fixed at 8 seconds and can't be revised yet; campaigns can't schedule or publish yet
-- There is no automated end-to-end browser test suite yet
+- **Remotion is not open source.** It is free for individuals, non-profits and for-profit organisations with up to 3 employees; others need a [company licence](https://www.remotion.dev/docs/license/terms). moub renders with `licenseKey: "free-license"`, which declares that eligibility. Change `src/components/reel-export.ts` if it doesn't apply to you.
+- OpenRouter and Gemini marks are from [Simple Icons](https://simpleicons.org); the Sarvam mark is from Sarvam's brand assets. Trademarks belong to their owners.
+- Brand fonts come from Google Fonts. The interface font, Sinteca, is bundled in `src/app/fonts`.
+- This repository has no licence file of its own.

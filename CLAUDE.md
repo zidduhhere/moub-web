@@ -24,7 +24,7 @@ Same design, aesthetics and functionality as the app, in Next.js. Mobile first.
 Commitment for the deadline is stages 1–3; stage 4 is extra.
 Done so far: stage 1, stage 2 (typed or spoken brand description, voice, fonts, colors, logo, tagline, brand board, PDF),
 stage 3 (workspace tabs, Wispr chat, plan approval, poster and social images, revisions, projects).
-Home follows the Mac app from 768 px (floating sidebar) and the iPhone app below it (tab bar).
+Home follows the Mac app from 768 px (sidebar: docked and collapsible, user's call) and the iPhone app below it (tab bar).
 AI keys are entered on the Settings page (kept in the browser's local storage) or set in `.env`.
 
 ## Sign-in (confirmed)
@@ -37,6 +37,8 @@ AI keys are entered on the Settings page (kept in the browser's local storage) o
 
 ## Rules
 
+- Video studio uses Remotion in the browser under its free licence (user accepted the terms). Keep compositions to the CSS
+  the web renderer supports (no filters on Safari, no line-clamp, no z-index mixing).
 - AI calls go through server routes. Keys typed in Settings live in the browser's local storage and are sent
   with only the requests that need them (user's call); the server never stores or logs them. `.env` keys never
   reach the browser, and no key goes into the image.
