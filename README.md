@@ -699,6 +699,56 @@ docker compose up --build
 
 This removes the Docker volume containing app-entered keys. It does not by itself clear browser-local data.
 
+## How the whole system is wired
+
+The one-sentence version: moub is a **single conversational agent (Wispr) in front of deterministic specialist pipelines** (Iris, Milo, Rhea), with browser-local state, server-mediated AI access, human approval gates before any money is spent, and an inspectable learning memory feeding back into every prompt.
+
+### The five planes
+
+```text
+┌────────────────────────────────────────────────────────────┐
+│ CONVERSATION  Wispr: one LLM, two tools (ask, create)      │
+│               browser-orchestrated retry loop, ≤3 attempts │
+└──────────────┬─────────────────────────────────────────────┘
+               │ create tool → plan card → human approves
+               ▼
+┌────────────────────────────────────────────────────────────┐
+│ PIPELINES     deterministic control flow, probabilistic     │
+│  iris: brief → prompt builder → image models → versions    │
+│  milo: goal → validated JSON plan → spawns iris jobs       │
+│  rhea: brief → storyboard JSON → Veo long-op → mp4         │
+└──────────────┬─────────────────────────────────────────────┘
+               ▲
+│ MEMORY        heuristic capture (browser) → scoped context │
+│  visual──▶iris/rhea   copy──▶milo   unscoped──▶everyone    │
+└────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────┐
+│ STATE         IndexedDB: brand, chat, projects, memory     │
+│               server volume: API keys only                 │
+│               server itself: stateless                     │
+└────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────┐
+│ PROVIDERS     OpenRouter (chat+images) · Sarvam (speech)   │
+│               Gemini/Veo (video) — keys never leave server │
+└────────────────────────────────────────────────────────────┘
+```
+
+### The journey, end to end
+
+1. **Sign-in** — Auth0 passwordless when configured, prototype email entry otherwise. The `guarded()` wrapper on every paid route enforces a session once Auth0 exists, plus content-type and cross-site checks.
+2. **Onboarding** — typed or spoken (Sarvam → transcript). `/api/intake` extracts strictly typed brand facts with verbatim evidence quotes; invented values are dropped at the boundary. Voice, palette, typography, logo and tagline generation are single-shot structured completions, each validated before reaching state.
+3. **The brand board** — both the showcase and the data source: palette-as-words, voice traits, fonts, tagline and logo flow from it into every downstream prompt.
+4. **The workspace** — `workspace-store.ts` funnels every state change through one `change()` function that updates a ref, React state and IndexedDB together. Generation jobs run with AbortControllers: work survives navigation, and Stop actually stops.
+5. **Chat orchestration** — the browser holds conversation state; the server makes one stateless model call per turn. Tool calls execute client-side: `ask` renders chips, `create` renders or rewrites a plan card. Malformed calls go back to the model as tool errors, three attempts at most. The model learns about user actions through invisible bracketed notes in history — it never sees the UI.
+6. **The approval gate** — the `create` tool never generates anything. The plan card shows the exact cost. Hand edits diff into memory lessons. Pressing Generate is the only path to spending money: it mints a project, records the approval in memory, and dispatches to the pipeline matching the output kind.
+7. **Memory closing the loop** — deterministic capture (no paid extraction call), bounded storage, corrections ranked first, scoped delivery per pipeline, and user review/forget controls in Account. Every receiving prompt is instructed: preferences, not facts; the newest direct instruction wins.
+
+### Three discipline rules
+
+- **Deterministic control flow, probabilistic content** — no agent-to-agent chatter anywhere in the system.
+- **Validate everything the model returns at the server boundary** — `readBrand`, `parseCampaign`, `parseScript` and `parseExtraction` all drop invented data.
+- **Nothing spends money without an explicit human click** — plans are free; generation is gated.
+
 ## The pipeline architecture
 
 Behind Wispr's single conversational interface, each capability is a declared pipeline rather than an autonomous agent (`src/lib/pipelines.ts`):
