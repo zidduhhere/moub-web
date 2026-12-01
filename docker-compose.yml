@@ -1,6 +1,8 @@
 services:
   web:
-    build: .
+    build:
+      context: .
+      target: run
     ports:
       # This machine only: the app can spend API credits.
       - "127.0.0.1:${PORT:-3000}:3000"
@@ -13,6 +15,43 @@ services:
     volumes:
       - moub-data:/app/data
     restart: unless-stopped
+
+  web-dev:
+    profiles: ["dev"]
+    build:
+      context: .
+      target: dev
+    ports:
+      # Kept separate so the production container can stay on 3000.
+      - "127.0.0.1:${DEV_PORT:-3001}:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:${DEV_PORT:-3001}}
+    volumes:
+      - moub-data:/app/data
+    restart: unless-stopped
+    develop:
+      watch:
+        # Compose copies changed source files into the dev container, where the
+        # Next dev server picks them up without polling the macOS filesystem.
+        - action: sync
+          path: ./src
+          target: /app/src
+        - action: sync
+          path: ./public
+          target: /app/public
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./package-lock.json
+        - action: rebuild
+          path: ./next.config.ts
+        - action: rebuild
+          path: ./tsconfig.json
+        - action: rebuild
+          path: ./Dockerfile
 
 volumes:
   moub-data:
